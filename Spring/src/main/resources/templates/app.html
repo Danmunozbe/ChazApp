@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragmentos :: cabeza('ChazApp · Universidad Nacional de Colombia')}"></head>
+<body th:data-intervalo="${intervaloRefresco}">
+<header class="barra-titulo">
+    <div class="marca">
+        <img th:src="@{/img/unal_logo.png}" alt="Escudo de la Universidad Nacional de Colombia">
+        <span class="marca-nombre">ChazApp</span>
+    </div>
+    <span class="marca-sub">Pedidos en las chazas · Universidad Nacional de Colombia</span>
+    <nav class="modos" id="selector-modo" hidden>
+        <button type="button" class="modo activo" data-modo="comprador">Modo comprador</button>
+        <button type="button" class="modo" data-modo="vendedor">Modo vendedor</button>
+    </nav>
+</header>
+
+<main class="contenido con-barra-estado">
+    <section id="pantalla-inicio" class="bienvenida">
+        <h1 class="titulo-pagina">¿Cómo quieres entrar?</h1>
+        <p class="subtitulo">Elige tu rol para usar ChazApp.</p>
+        <div class="tarjetas-modo">
+            <button type="button" class="ventana tarjeta-modo" data-modo="comprador">
+                <div class="tarjeta-modo-icono">🛒</div>
+                <div class="tarjeta-modo-titulo">Modo comprador</div>
+                <div class="texto-sec">Explora menús, mezcla productos de varias chazas y sigue tus pedidos.</div>
+            </button>
+            <button type="button" class="ventana tarjeta-modo" data-modo="vendedor">
+                <div class="tarjeta-modo-icono">🏪</div>
+                <div class="tarjeta-modo-titulo">Modo vendedor</div>
+                <div class="texto-sec">Inicia sesión para administrar únicamente tu chaza.</div>
+            </button>
+        </div>
+    </section>
+
+    <section id="pantalla-comprador" hidden>
+        <div class="dos-columnas">
+            <div>
+                <h1 class="titulo-pagina">¿Qué se te antoja?</h1>
+                <p class="subtitulo">El carrito separa automáticamente un pedido por cada chaza.</p>
+                <div id="chazas-comprador" class="chazas-lista" aria-live="polite"></div>
+            </div>
+            <aside class="ventana carrito">
+                <div class="ventana-titulo">Tu carrito</div>
+                <div class="ventana-cuerpo">
+                    <p id="carrito-vacio" class="texto-sec">Aún no has agregado productos.</p>
+                    <div id="carrito-grupos"></div>
+                    <div class="carrito-total"><span>Total</span><strong id="carrito-total">$ 0</strong></div>
+                    <div id="mensaje-carrito" class="mensaje" role="alert" hidden></div>
+                    <label for="nombre-estudiante" class="etiqueta">Tu nombre</label>
+                    <input id="nombre-estudiante" type="text" class="campo" maxlength="80" autocomplete="name"
+                           placeholder="Con este nombre reclamas el pedido">
+                    <button id="confirmar-compra" type="button" class="boton boton-primario ancho" disabled>
+                        Confirmar pedido</button>
+                    <p class="nota">Cada chaza recibe su pedido; el PIN aparece cuando esté listo.</p>
+                    <div id="compra-confirmada" class="confirmacion" hidden></div>
+                </div>
+            </aside>
+        </div>
+        <section class="ventana mis-pedidos-panel">
+            <div class="ventana-titulo">Mis pedidos</div>
+            <div class="ventana-cuerpo">
+                <p id="sin-seguimientos" class="texto-sec">Tus pedidos confirmados aparecerán aquí.</p>
+                <div id="mis-pedidos" class="seguimientos"></div>
+            </div>
+        </section>
+    </section>
+
+    <section id="pantalla-vendedor" hidden>
+        <section id="login-vendedor" class="ventana login-panel">
+            <div class="ventana-titulo">Acceso del vendedor</div>
+            <form id="form-login" class="ventana-cuerpo">
+                <label for="login-usuario" class="etiqueta">Usuario de la chaza</label>
+                <input id="login-usuario" class="campo" maxlength="80" autocomplete="username" required>
+                <label for="login-password" class="etiqueta">Contraseña</label>
+                <input id="login-password" type="password" class="campo" maxlength="100"
+                       autocomplete="current-password" required>
+                <div id="mensaje-login" class="mensaje" role="alert" hidden></div>
+                <div id="contador-bloqueo" class="contador-bloqueo" hidden></div>
+                <button id="boton-login" class="boton boton-primario ancho" type="submit">Entrar</button>
+            </form>
+        </section>
+
+        <div id="panel-vendedor" hidden>
+            <div class="cabecera-panel-vendedor">
+                <div>
+                    <h1 class="titulo-pagina">Administración de <span id="nombre-chaza-vendedor"></span></h1>
+                    <p class="subtitulo">Sesión: <span id="usuario-vendedor"></span></p>
+                </div>
+                <button id="cerrar-sesion" class="boton" type="button">Cerrar sesión</button>
+            </div>
+
+            <div id="mensaje-vendedor" class="mensaje" role="alert" hidden></div>
+            <div class="dos-columnas vendedor">
+                <section class="ventana">
+                    <div class="ventana-titulo">Menú e inventario</div>
+                    <div class="ventana-cuerpo">
+                        <div class="acciones acciones-arriba">
+                            <button id="agregar-categoria" class="boton" type="button">Agregar categoría</button>
+                            <button id="agregar-producto" class="boton boton-primario" type="button">Agregar producto</button>
+                        </div>
+
+                        <form id="form-categoria" class="editor-menu" hidden>
+                            <input id="categoria-id" type="hidden">
+                            <label for="categoria-nombre" class="etiqueta">Nombre de la categoría</label>
+                            <input id="categoria-nombre" class="campo" maxlength="100" required>
+                            <div class="acciones">
+                                <button type="button" class="boton cancelar-editor">Cancelar</button>
+                                <button type="submit" class="boton boton-primario">Guardar categoría</button>
+                            </div>
+                        </form>
+
+                        <form id="form-producto" class="editor-menu" hidden>
+                            <input id="producto-id" type="hidden">
+                            <label for="producto-nombre" class="etiqueta">Nombre</label>
+                            <input id="producto-nombre" class="campo" maxlength="100" required>
+                            <label for="producto-descripcion" class="etiqueta">Descripción</label>
+                            <textarea id="producto-descripcion" class="campo" maxlength="500" rows="3"></textarea>
+                            <div class="form-dos-columnas">
+                                <div>
+                                    <label for="producto-precio" class="etiqueta">Precio</label>
+                                    <input id="producto-precio" type="number" class="campo" min="0" max="1000000" required>
+                                </div>
+                                <div>
+                                    <label for="producto-categoria" class="etiqueta">Categoría</label>
+                                    <select id="producto-categoria" class="campo" required></select>
+                                </div>
+                            </div>
+                            <label for="producto-imagen" class="etiqueta">Imagen (JPG, PNG o WebP; máx. 2 MB)</label>
+                            <input id="producto-imagen" type="file" class="campo" accept="image/jpeg,image/png,image/webp">
+                            <p class="nota">Los cambios solo se publican cuando presionas Guardar.</p>
+                            <div class="acciones">
+                                <button type="button" class="boton cancelar-editor">Cancelar</button>
+                                <button type="submit" class="boton boton-primario">Guardar producto</button>
+                            </div>
+                        </form>
+                        <div id="inventario-vendedor"></div>
+                    </div>
+                </section>
+
+                <section class="ventana">
+                    <div class="ventana-titulo">Cola y entregas</div>
+                    <div class="ventana-cuerpo">
+                        <h2 class="sub-seccion">Validar PIN de entrega</h2>
+                        <form id="form-pin" class="form-pin">
+                            <input id="pin-entrega" class="campo pin-campo" inputmode="numeric" pattern="[0-9]{4}"
+                                   maxlength="4" placeholder="0000" required>
+                            <button class="boton boton-primario" type="submit">Validar</button>
+                        </form>
+                        <div id="pedido-pin-validado" class="pedido-validado" hidden></div>
+
+                        <h2 class="sub-seccion">Pendientes</h2>
+                        <p id="cola-vacia" class="texto-sec">No hay pedidos pendientes.</p>
+                        <ol id="cola-pendientes" class="cola"></ol>
+
+                        <h2 class="sub-seccion">Listos para recoger</h2>
+                        <p id="listos-vacio" class="texto-sec">Todavía no hay pedidos listos.</p>
+                        <ul id="cola-listos" class="cola listos"></ul>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </section>
+</main>
+
+<div id="imagen-bloqueo-overlay" class="imagen-bloqueo-overlay" hidden>
+    <img th:src="@{/img/login-bloqueo.svg}" alt="Consejo durante la espera">
+</div>
+
+<footer class="barra-estado">
+    <span id="estado-refresco">ChazApp</span>
+    <span id="estado-intervalo"></span>
+</footer>
+<script th:src="@{/js/app.js}"></script>
+</body>
+</html>

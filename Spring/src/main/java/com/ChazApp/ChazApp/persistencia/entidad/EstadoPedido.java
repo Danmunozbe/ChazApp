@@ -36,6 +36,6 @@ public enum EstadoPedido {
 
     /** true si se puede pasar de este estado al destino sin saltos inválidos. */
     public boolean puedeAvanzarA(EstadoPedido destino) {
-        return destino == siguiente();
+        return destino != null && destino == siguiente();
     }
 }
