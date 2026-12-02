@@ -103,12 +103,8 @@ public class PedidoService {
         List<PedidoConfirmado> confirmados = new ArrayList<>();
         int totalGeneral = 0;
         for (Map.Entry<Long, List<Map.Entry<Producto, Integer>>> entrada : porChaza.entrySet()) {
-<<<<<<< HEAD
             Pedido pedido = new Pedido(chazasPorId.get(entrada.getKey()), nombre, LocalDateTime.now(clock),
                     UUID.randomUUID().toString());
-=======
-            Pedido pedido = new Pedido(chazasPorId.get(entrada.getKey()), nombre, LocalDateTime.now());
->>>>>>> 30c6a72 (test: agregar suite de pruebas unitarias, integracion y correcciones de auditoria)
             for (Map.Entry<Producto, Integer> item : entrada.getValue()) {
                 pedido.agregarItem(item.getKey(), item.getValue());
             }
