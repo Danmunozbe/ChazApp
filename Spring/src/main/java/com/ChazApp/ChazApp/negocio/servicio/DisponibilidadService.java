@@ -8,11 +8,7 @@ import com.ChazApp.ChazApp.persistencia.repositorio.ProductoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * CU-04: Actualizar la disponibilidad de un producto (vendedor).
- * CU-04-M01: solo el vendedor de la chaza del producto puede cambiarla; aquí se
- * valida que el producto pertenezca a la chaza indicada en la petición.
- */
+/** CU-04: disponibilidad de productos, restringida a la chaza autenticada. */
 @Service
 public class DisponibilidadService {
 
@@ -25,11 +21,9 @@ public class DisponibilidadService {
     @Transactional
     public DisponibilidadProducto cambiar(Long chazaId, Long productoId, boolean disponible) {
         Producto producto = productoRepository.findById(productoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "El producto " + productoId + " no existe."));
-        if (!producto.getChaza().getId().equals(chazaId)) {
-            throw new PedidoInvalidoException(
-                    "No puedes cambiar productos de otra chaza.");
+                .orElseThrow(() -> new RecursoNoEncontradoException("El producto " + productoId + " no existe."));
+        if (!producto.getChaza().getId().equals(chazaId) || producto.isEliminado()) {
+            throw new PedidoInvalidoException("No puedes cambiar productos de otra chaza o eliminados.");
         }
         producto.cambiarDisponibilidad(disponible);
         productoRepository.save(producto);

@@ -13,27 +13,31 @@ import com.ChazApp.ChazApp.persistencia.repositorio.PedidoRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * CU-02: Gestionar la cola de pedidos de una chaza (vendedor).
- * HU-01 consultar la cola, HU-02 avanzar el estado, HU-03 marcar listo.
- */
+/** CU-02: cola y transiciones previas a la entrega. */
 @Service
 public class ColaService {
 
     private static final List<EstadoPedido> PENDIENTES =
             List.of(EstadoPedido.RECIBIDO, EstadoPedido.EN_PREPARACION);
-
     private final ChazaRepository chazaRepository;
     private final PedidoRepository pedidoRepository;
+    private final PinService pinService;
+    private final Clock clock;
 
-    public ColaService(ChazaRepository chazaRepository, PedidoRepository pedidoRepository) {
+    public ColaService(ChazaRepository chazaRepository,
+                       PedidoRepository pedidoRepository,
+                       PinService pinService,
+                       Clock clock) {
         this.chazaRepository = chazaRepository;
         this.pedidoRepository = pedidoRepository;
+        this.pinService = pinService;
+        this.clock = clock;
     }
 
-    /** CU-02-HU-01: pendientes por hora de llegada + los ya listos. */
     @Transactional(readOnly = true)
     public ColaChaza consultarCola(Long chazaId) {
         Chaza chaza = buscarChaza(chazaId);
@@ -46,31 +50,25 @@ public class ColaService {
         return new ColaChaza(chaza.getId(), chaza.getNombre(), pendientes, listos);
     }
 
-    /** CU-02-HU-02: avanza el pedido al siguiente estado válido (sin saltos). */
     @Transactional
     public PedidoCola avanzarEstado(Long chazaId, Long pedidoId) {
         Pedido pedido = buscarPedidoDeChaza(chazaId, pedidoId);
-        EstadoPedido siguiente = pedido.getEstado().siguiente();
-        if (siguiente == null) {
-            throw new PedidoInvalidoException("El pedido ya está listo para recoger.");
+        try {
+            if (pedido.getEstado() == EstadoPedido.RECIBIDO) pedido.iniciarPreparacion();
+            else if (pedido.getEstado() == EstadoPedido.EN_PREPARACION)
+                pedido.marcarListo(pinService.generarPinUnico(), LocalDateTime.now(clock));
+            else throw new PedidoInvalidoException("El pedido ya no puede avanzar sin validar el PIN.");
+        } catch (IllegalStateException ex) {
+            throw new PedidoInvalidoException(ex.getMessage());
         }
-        return aplicarEstado(pedido, siguiente);
+        return aPedidoCola(pedidoRepository.save(pedido));
     }
 
-    /** CU-02-HU-03: marca como listo un pedido que está en preparación. */
     @Transactional
     public PedidoCola marcarListo(Long chazaId, Long pedidoId) {
         Pedido pedido = buscarPedidoDeChaza(chazaId, pedidoId);
-        if (pedido.getEstado() != EstadoPedido.EN_PREPARACION) {
-            throw new PedidoInvalidoException(
-                    "Solo se puede marcar como listo un pedido en preparación.");
-        }
-        return aplicarEstado(pedido, EstadoPedido.LISTO);
-    }
-
-    private PedidoCola aplicarEstado(Pedido pedido, EstadoPedido destino) {
         try {
-            pedido.cambiarEstado(destino);
+            pedido.marcarListo(pinService.generarPinUnico(), LocalDateTime.now(clock));
         } catch (IllegalStateException ex) {
             throw new PedidoInvalidoException(ex.getMessage());
         }
@@ -79,39 +77,27 @@ public class ColaService {
 
     private Chaza buscarChaza(Long chazaId) {
         return chazaRepository.findById(chazaId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "La chaza " + chazaId + " no existe."));
+                .orElseThrow(() -> new RecursoNoEncontradoException("La chaza " + chazaId + " no existe."));
     }
 
     private Pedido buscarPedidoDeChaza(Long chazaId, Long pedidoId) {
         Pedido pedido = pedidoRepository.findById(pedidoId)
-                .orElseThrow(() -> new RecursoNoEncontradoException(
-                        "El pedido " + pedidoId + " no existe."));
-        // El vendedor solo gestiona pedidos de su propia chaza.
-        if (!pedido.getChaza().getId().equals(chazaId)) {
-            throw new RecursoNoEncontradoException(
-                    "El pedido " + pedidoId + " no pertenece a esta chaza.");
-        }
+                .orElseThrow(() -> new RecursoNoEncontradoException("El pedido " + pedidoId + " no existe."));
+        if (!pedido.getChaza().getId().equals(chazaId))
+            throw new RecursoNoEncontradoException("El pedido no pertenece a esta chaza.");
         return pedido;
     }
 
     private PedidoCola aPedidoCola(Pedido pedido) {
         EstadoPedido estado = pedido.getEstado();
-        EstadoPedido siguiente = estado.siguiente();
-        List<ItemCola> items = pedido.getItems().stream()
-                .map(i -> new ItemCola(i.getProducto().getNombre(), i.getCantidad()))
-                .toList();
-        return new PedidoCola(
-                pedido.getId(),
-                pedido.getNombreEstudiante(),
-                pedido.getFechaHora(),
-                estado.getEtiqueta(),
-                estado.name(),
-                siguiente == null ? null : siguiente.getEtiqueta(),
-                siguiente == null ? null : siguiente.name(),
-                siguiente != null,
-                estado == EstadoPedido.EN_PREPARACION,
-                items,
+        String siguiente = estado == EstadoPedido.RECIBIDO ? EstadoPedido.EN_PREPARACION.getEtiqueta()
+                : estado == EstadoPedido.EN_PREPARACION ? EstadoPedido.LISTO.getEtiqueta() : null;
+        String siguienteCodigo = estado == EstadoPedido.RECIBIDO ? EstadoPedido.EN_PREPARACION.name()
+                : estado == EstadoPedido.EN_PREPARACION ? EstadoPedido.LISTO.name() : null;
+        return new PedidoCola(pedido.getId(), pedido.getNombreEstudiante(), pedido.getFechaHora(),
+                estado.getEtiqueta(), estado.name(), siguiente, siguienteCodigo,
+                estado == EstadoPedido.RECIBIDO, estado == EstadoPedido.EN_PREPARACION,
+                pedido.getItems().stream().map(i -> new ItemCola(i.getNombreProducto(), i.getCantidad())).toList(),
                 pedido.getTotal());
     }
 }
