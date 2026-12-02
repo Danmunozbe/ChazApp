@@ -10,10 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/**
- * Ítem del menú de una chaza. La disponibilidad es binaria (disponible / agotado),
- * como se acordó en la planeación del sprint.
- */
+/** Ítem editable del menú de una chaza. */
 @Entity
 @Table(name = "productos")
 public class Producto {
@@ -36,55 +33,55 @@ public class Producto {
     @Column(length = 500)
     private String descripcion;
 
-    /** Precio en pesos colombianos (sin decimales). */
     @Column(nullable = false)
     private Integer precio;
 
-    @Column(name = "imagen_url", length = 200)
+    @Column(name = "imagen_url", length = 300)
     private String imagenUrl;
 
-    /** true = disponible, false = agotado. */
     @Column(nullable = false)
     private boolean disponible = true;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean eliminado = false;
 
     protected Producto() {
         // Requerido por JPA
     }
 
-    /** CU-04: el vendedor marca el producto como disponible o agotado. */
+    public Producto(Chaza chaza, Categoria categoria, String nombre, String descripcion, int precio) {
+        this.chaza = chaza;
+        this.categoria = categoria;
+        actualizar(nombre, descripcion, precio, categoria);
+    }
+
+    public void actualizar(String nombre, String descripcion, int precio, Categoria categoria) {
+        this.nombre = nombre;
+        this.descripcion = descripcion;
+        this.precio = precio;
+        this.categoria = categoria;
+    }
+
     public void cambiarDisponibilidad(boolean disponible) {
         this.disponible = disponible;
     }
 
-    public Long getId() {
-        return id;
+    public void cambiarImagen(String imagenUrl) {
+        this.imagenUrl = imagenUrl;
     }
 
-    public Chaza getChaza() {
-        return chaza;
+    public void eliminar() {
+        this.eliminado = true;
+        this.disponible = false;
     }
 
-    public Categoria getCategoria() {
-        return categoria;
-    }
-
-    public String getNombre() {
-        return nombre;
-    }
-
-    public String getDescripcion() {
-        return descripcion;
-    }
-
-    public Integer getPrecio() {
-        return precio;
-    }
-
-    public String getImagenUrl() {
-        return imagenUrl;
-    }
-
-    public boolean isDisponible() {
-        return disponible;
-    }
+    public Long getId() { return id; }
+    public Chaza getChaza() { return chaza; }
+    public Categoria getCategoria() { return categoria; }
+    public String getNombre() { return nombre; }
+    public String getDescripcion() { return descripcion; }
+    public Integer getPrecio() { return precio; }
+    public String getImagenUrl() { return imagenUrl; }
+    public boolean isDisponible() { return disponible; }
+    public boolean isEliminado() { return eliminado; }
 }
