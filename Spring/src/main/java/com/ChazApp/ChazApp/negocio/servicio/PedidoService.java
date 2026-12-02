@@ -46,11 +46,26 @@ public class PedidoService {
 
     @Transactional
     public ResultadoCompra confirmarCarrito(SolicitudPedido solicitud) {
+        if (solicitud == null || solicitud.nombreEstudiante() == null || solicitud.nombreEstudiante().isBlank()) {
+            throw new PedidoInvalidoException("Escribe tu nombre para identificar el pedido.");
+        }
         String nombre = solicitud.nombreEstudiante().trim();
+        if (nombre.length() > 80) {
+            throw new PedidoInvalidoException("El nombre no puede tener más de 80 caracteres.");
+        }
+        if (solicitud.items() == null || solicitud.items().isEmpty()) {
+            throw new PedidoInvalidoException("El carrito no tiene productos.");
+        }
 
         // Sumar cantidades por producto (mismo producto repetido se acumula).
         Map<Long, Integer> cantidades = new LinkedHashMap<>();
         for (SolicitudPedido.ItemSolicitud item : solicitud.items()) {
+            if (item == null || item.productoId() == null) {
+                throw new PedidoInvalidoException("Falta el producto en un ítem del carrito.");
+            }
+            if (item.cantidad() == null || item.cantidad() < 1) {
+                throw new PedidoInvalidoException("La cantidad mínima por producto es 1.");
+            }
             cantidades.merge(item.productoId(), item.cantidad(), Integer::sum);
         }
 
@@ -78,19 +93,24 @@ public class PedidoService {
             throw new ProductosAgotadosException(agotados);
         }
 
-        // Agrupar los ítems por chaza, conservando el orden en que aparecieron.
-        Map<Chaza, Map<Producto, Integer>> porChaza = new LinkedHashMap<>();
+        // Agrupar los ítems por ID de chaza, conservando el orden en que aparecieron.
+        Map<Long, Chaza> chazasPorId = new LinkedHashMap<>();
+        Map<Long, List<Map.Entry<Producto, Integer>>> porChaza = new LinkedHashMap<>();
         cantidades.forEach((productoId, cantidad) -> {
             Producto producto = productos.get(productoId);
-            porChaza.computeIfAbsent(producto.getChaza(), c -> new LinkedHashMap<>())
-                    .put(producto, cantidad);
+            Chaza chaza = producto.getChaza();
+            chazasPorId.putIfAbsent(chaza.getId(), chaza);
+            porChaza.computeIfAbsent(chaza.getId(), k -> new ArrayList<>())
+                    .add(Map.entry(producto, cantidad));
         });
 
         List<PedidoConfirmado> confirmados = new ArrayList<>();
         int totalGeneral = 0;
-        for (Map.Entry<Chaza, Map<Producto, Integer>> entrada : porChaza.entrySet()) {
-            Pedido pedido = new Pedido(entrada.getKey(), nombre, LocalDateTime.now());
-            entrada.getValue().forEach(pedido::agregarItem);
+        for (Map.Entry<Long, List<Map.Entry<Producto, Integer>>> entrada : porChaza.entrySet()) {
+            Pedido pedido = new Pedido(chazasPorId.get(entrada.getKey()), nombre, LocalDateTime.now());
+            for (Map.Entry<Producto, Integer> item : entrada.getValue()) {
+                pedido.agregarItem(item.getKey(), item.getValue());
+            }
             PedidoConfirmado confirmado = aConfirmado(pedidoRepository.save(pedido));
             confirmados.add(confirmado);
             totalGeneral += confirmado.total();
