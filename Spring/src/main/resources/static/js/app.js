@@ -1,32 +1,39 @@
-/*
- * ChazApp - una sola pantalla, dos modos (comprador / vendedor).
- *
- *  Comprador (CU-05, CU-01):
- *    - Lista chazas y sus menús por categoría.
- *    - Carrito que mezcla productos de varias chazas; al confirmar se crea un
- *      pedido por chaza (POST /api/compras) y se muestra la confirmación inline.
- *    - CU-05-M01: refresca la disponibilidad periódicamente; agotados se ven distinto.
- *    - CU-01-M01: no deja pedir agotados y avisa si algo se agota en el carrito.
- *
- *  Vendedor (CU-04, CU-02):
- *    - CU-04: marca productos de su chaza como disponibles/agotados.
- *    - CU-02: ve la cola de pedidos, avanza el estado y marca listo.
- *    - Refresca cola e inventario periódicamente.
- */
+/* ChazApp: pantalla única para comprador y vendedor. */
 (function () {
     'use strict';
 
     const INTERVALO = Number(document.body.dataset.intervalo) || 5000;
     const CANTIDAD_MAXIMA = 20;
-    const formato = new Intl.NumberFormat('es-CO');
-    const precio = (v) => '$ ' + formato.format(v);
     const $ = (id) => document.getElementById(id);
+    const precio = (valor) => '$ ' + new Intl.NumberFormat('es-CO').format(valor);
+    const esMutacion = (metodo) => !['GET', 'HEAD', 'OPTIONS'].includes(metodo);
+    let csrf = null;
+    let modo = null;
+    let temporizador = null;
+    let generacionRefresco = 0;
+    // sessionStorage es propio de cada pestaña: marca que el panel de vendedor se abrió en esta.
+    const CLAVE_VENDEDOR_PESTANA = 'chazapp-vendedor-en-pestana';
+    const AVISO_SESION_ABIERTA = 'No se pudo cerrar la sesión de vendedor; se reintentará automáticamente.';
 
-    // ---- API -----------------------------------------------------------------
+    async function obtenerCsrf() {
+        if (csrf) return csrf;
+        const resp = await fetch('/api/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
+        if (!resp.ok) throw new Error('No se pudo iniciar la sesión segura.');
+        csrf = await resp.json();
+        return csrf;
+    }
+
     async function api(url, opciones) {
-        const resp = await fetch(url, Object.assign({ cache: 'no-store' }, opciones));
+        const opts = Object.assign({ cache: 'no-store', credentials: 'same-origin' }, opciones || {});
+        const metodo = (opts.method || 'GET').toUpperCase();
+        opts.headers = Object.assign({}, opts.headers || {});
+        if (esMutacion(metodo)) {
+            const token = await obtenerCsrf();
+            opts.headers[token.headerName] = token.token;
+        }
+        const resp = await fetch(url, opts);
         let datos = null;
-        try { datos = await resp.json(); } catch (e) { /* respuesta sin cuerpo */ }
+        try { datos = await resp.json(); } catch (e) { /* respuesta sin JSON */ }
         if (!resp.ok) {
             const error = new Error((datos && datos.mensaje) || ('HTTP ' + resp.status));
             error.status = resp.status;
@@ -36,588 +43,649 @@
         return datos;
     }
 
-    // ---- Estado global -------------------------------------------------------
-    let modo = null;                 // 'comprador' | 'vendedor'
-    let temporizador = null;         // setTimeout del refresco activo
-    let refrescoToken = 0;           // invalida ciclos en vuelo al cambiar modo o chaza
-    const estadoRefresco = $('estado-refresco');
-    const estadoIntervalo = $('estado-intervalo');
-    estadoIntervalo.textContent = 'Se actualiza cada ' + (INTERVALO / 1000) + ' s';
-
     function programarRefresco(fn) {
         cancelarRefresco();
-        const token = refrescoToken;
+        const generacion = generacionRefresco;
         const ciclo = async () => {
-            if (token !== refrescoToken) return;
-            await fn();
-            if (token !== refrescoToken) return;
-            temporizador = setTimeout(ciclo, INTERVALO);
+            try { await fn(); }
+            finally { if (generacion === generacionRefresco) temporizador = setTimeout(ciclo, INTERVALO); }
         };
         temporizador = setTimeout(ciclo, INTERVALO);
     }
+
+    // También invalida el ciclo que esté esperando una respuesta, para que no se vuelva a programar.
     function cancelarRefresco() {
-        refrescoToken++;
-        if (temporizador) { clearTimeout(temporizador); temporizador = null; }
+        generacionRefresco++;
+        clearTimeout(temporizador);
+        temporizador = null;
     }
 
-    function marcarEstado(texto, esError) {
-        estadoRefresco.textContent = texto;
-        estadoRefresco.parentElement.classList.toggle('error', Boolean(esError));
+    function marcarEstado(texto, error) {
+        $('estado-refresco').textContent = texto;
+        $('estado-refresco').parentElement.classList.toggle('error', Boolean(error));
     }
 
-    // ============================================================
-    //  MODO COMPRADOR
-    // ============================================================
-    const comprador = {
-        productos: new Map(),  // id -> { id, nombre, precio, disponible, chazaId, chazaNombre, elemento }
-        carrito: [],           // [{ id, cantidad }]
-        enviando: false
-    };
+    $('estado-intervalo').textContent = 'Actualización cada ' + (INTERVALO / 1000) + ' s';
+
+    // ==================== COMPRADOR ====================
+    const comprador = { productos: new Map(), carrito: [], enviando: false };
+    const CLAVE_SEGUIMIENTOS = 'chazapp-seguimientos';
 
     async function entrarComprador() {
+        const cierre = await salirDelModoVendedor();
+        if (modo !== 'comprador') return;
+        await Promise.all([cargarMenusComprador(), cargarSeguimientos()]);
+        if (modo !== 'comprador') return;
+        programarRefresco(refrescarComprador);
+        if (cierre === false) marcarEstado(AVISO_SESION_ABIERTA, true);
+        else marcarEstado((cierre ? 'Sesión de vendedor cerrada. ' : '') + 'Menús y pedidos actualizados');
+    }
+
+    async function refrescarComprador() {
+        try {
+            // Si el cierre de sesión falló al entrar (por ejemplo, sin conexión), se reintenta aquí.
+            const sesionCerrada = !sessionStorage.getItem(CLAVE_VENDEDOR_PESTANA) || await cerrarSesionServidor();
+            await Promise.all([cargarMenusComprador(), cargarSeguimientos()]);
+            if (modo !== 'comprador') return;
+            if (sesionCerrada) marcarEstado('Información actualizada a las ' + new Date().toLocaleTimeString('es-CO'));
+            else marcarEstado(AVISO_SESION_ABIERTA, true);
+        } catch (e) {
+            if (modo === 'comprador') marcarEstado('No se pudo actualizar. Reintentando…', true);
+        }
+    }
+
+    async function cargarMenusComprador() {
         const chazas = await api('/api/chazas');
+        const menus = await Promise.all(chazas.map((c) => api('/api/chazas/' + c.id + '/menu')));
+        comprador.productos.clear();
         const cont = $('chazas-comprador');
         cont.replaceChildren();
-        comprador.productos.clear();
+        chazas.forEach((chaza, i) => cont.append(construirChaza(chaza, menus[i])));
 
-        for (const chaza of chazas) {
-            const menu = await api('/api/chazas/' + chaza.id + '/menu');
-            cont.append(construirChaza(chaza, menu));
+        for (const item of comprador.carrito) {
+            const actual = comprador.productos.get(item.id);
+            if (actual) Object.assign(item, actual, { cantidad: item.cantidad, retirado: false });
+            else { item.disponible = false; item.retirado = true; }
         }
         dibujarCarrito();
-        programarRefresco(refrescarDisponibilidadComprador);
-        marcarEstado('Menús cargados');
     }
 
     function construirChaza(chaza, menu) {
         const ventana = document.createElement('section');
         ventana.className = 'ventana chaza-bloque';
-
         const titulo = document.createElement('div');
         titulo.className = 'ventana-titulo chaza-encabezado';
-        const nombre = document.createElement('span');
-        nombre.textContent = chaza.nombre;
-        const ubic = document.createElement('span');
-        ubic.className = 'chaza-ubicacion';
-        ubic.textContent = chaza.ubicacion;
-        titulo.append(nombre, ubic);
+        titulo.append(texto('span', chaza.nombre), texto('span', chaza.ubicacion, 'chaza-ubicacion'));
         ventana.append(titulo);
-
-        if (chaza.imagenUrl) {
-            const img = document.createElement('img');
-            img.className = 'banner-chico';
-            img.src = chaza.imagenUrl;
-            img.alt = chaza.nombre;
-            ventana.append(img);
-        }
-
-        for (const cat of menu.categorias) {
-            const h = document.createElement('div');
-            h.className = 'categoria-nombre';
-            h.textContent = cat.nombre;
-            ventana.append(h);
-
-            const ul = document.createElement('ul');
-            ul.className = 'lista-productos';
-            for (const p of cat.productos) {
-                ul.append(filaProducto(p, chaza));
-            }
-            ventana.append(ul);
+        if (chaza.imagenUrl) ventana.append(imagen(chaza.imagenUrl, chaza.nombre, 'banner-chico'));
+        for (const categoria of menu.categorias) {
+            ventana.append(texto('div', categoria.nombre, 'categoria-nombre'));
+            const lista = document.createElement('ul');
+            lista.className = 'lista-productos';
+            categoria.productos.forEach((p) => lista.append(filaProducto(p, chaza)));
+            ventana.append(lista);
         }
         return ventana;
     }
 
     function filaProducto(p, chaza) {
-        const li = document.createElement('li');
-        li.className = 'producto' + (p.disponible ? '' : ' agotado');
-
+        const fila = document.createElement('li');
+        fila.className = 'producto' + (p.disponible ? '' : ' agotado');
+        if (p.imagenUrl) fila.append(imagen(p.imagenUrl, p.nombre, 'producto-miniatura'));
         const info = document.createElement('div');
         info.className = 'producto-info';
-        const nom = document.createElement('div');
-        nom.className = 'producto-nombre';
-        nom.textContent = p.nombre;
-        const desc = document.createElement('div');
-        desc.className = 'producto-descripcion';
-        desc.textContent = p.descripcion || '';
-        info.append(nom, desc);
-
-        const pre = document.createElement('div');
-        pre.className = 'producto-precio';
-        pre.textContent = precio(p.precio);
-
-        const estado = document.createElement('span');
-        estado.className = 'estado ' + (p.disponible ? 'estado-ok' : 'estado-agotado');
-        estado.textContent = p.disponible ? 'Disponible' : 'Agotado';
-
-        const boton = document.createElement('button');
-        boton.type = 'button';
-        boton.className = 'boton agregar';
-        boton.textContent = p.disponible ? 'Agregar' : 'No disponible';
+        info.append(texto('div', p.nombre, 'producto-nombre'),
+                texto('div', p.descripcion || '', 'producto-descripcion'));
+        const estado = texto('span', p.disponible ? 'Disponible' : 'Agotado',
+                'estado ' + (p.disponible ? 'estado-ok' : 'estado-agotado'));
+        const boton = botonAccion(p.disponible ? 'Agregar' : 'No disponible', () => agregarAlCarrito(p.id));
+        boton.classList.add('agregar');
         boton.disabled = !p.disponible;
-        boton.addEventListener('click', () => agregarAlCarrito(p.id));
-
-        li.append(info, pre, estado, boton);
-
+        const compra = document.createElement('div');
+        compra.className = 'producto-compra';
+        compra.append(texto('div', precio(p.precio), 'producto-precio'), estado, boton);
+        fila.append(info, compra);
         comprador.productos.set(p.id, {
             id: p.id, nombre: p.nombre, precio: p.precio, disponible: p.disponible,
-            chazaId: chaza.id, chazaNombre: chaza.nombre, elemento: li, estadoEl: estado, botonEl: boton
+            chazaId: chaza.id, chazaNombre: chaza.nombre, retirado: false
         });
-        return li;
+        return fila;
     }
 
     function agregarAlCarrito(id) {
-        const prod = comprador.productos.get(id);
-        if (!prod || !prod.disponible) return;
+        const p = comprador.productos.get(id);
+        if (!p || !p.disponible) return;
         const item = comprador.carrito.find((i) => i.id === id);
         if (item) {
-            if (item.cantidad >= CANTIDAD_MAXIMA) {
-                mensajeCarrito('aviso', 'La cantidad máxima por producto es ' + CANTIDAD_MAXIMA + '.');
-                return;
-            }
+            if (item.cantidad >= CANTIDAD_MAXIMA) return mensajeCarrito('aviso', 'Máximo 20 unidades por producto.');
             item.cantidad++;
-        } else {
-            comprador.carrito.push({ id, cantidad: 1 });
-        }
+        } else comprador.carrito.push(Object.assign({}, p, { cantidad: 1 }));
         ocultarMensajeCarrito();
         dibujarCarrito();
     }
 
     function cambiarCantidad(id, delta) {
         const item = comprador.carrito.find((i) => i.id === id);
-        if (!item) return;
-        const prod = comprador.productos.get(id);
-        if (delta > 0 && (!prod.disponible || item.cantidad >= CANTIDAD_MAXIMA)) return;
+        if (!item || (delta > 0 && (!item.disponible || item.cantidad >= CANTIDAD_MAXIMA))) return;
         item.cantidad += delta;
         if (item.cantidad <= 0) comprador.carrito = comprador.carrito.filter((i) => i.id !== id);
         dibujarCarrito();
     }
 
-    function quitarDelCarrito(id) {
-        comprador.carrito = comprador.carrito.filter((i) => i.id !== id);
-        dibujarCarrito();
-    }
-
-    function botonMini(texto, titulo, accion, deshabilitado) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'boton mini';
-        b.textContent = texto;
-        b.title = titulo;
-        b.setAttribute('aria-label', titulo);
-        b.disabled = Boolean(deshabilitado);
-        b.addEventListener('click', accion);
-        return b;
-    }
-
     function dibujarCarrito() {
         const cont = $('carrito-grupos');
         cont.replaceChildren();
-
-        // Agrupar por chaza para que se note que se arma un pedido por chaza.
-        const grupos = new Map();  // chazaId -> { nombre, items: [] }
-        for (const item of comprador.carrito) {
-            const prod = comprador.productos.get(item.id);
-            if (!prod) continue;
-            if (!grupos.has(prod.chazaId)) grupos.set(prod.chazaId, { nombre: prod.chazaNombre, items: [] });
-            grupos.get(prod.chazaId).items.push({ item, prod });
-        }
-
+        const grupos = new Map();
+        comprador.carrito.forEach((item) => {
+            if (!grupos.has(item.chazaId)) grupos.set(item.chazaId, { nombre: item.chazaNombre, items: [] });
+            grupos.get(item.chazaId).items.push(item);
+        });
         let total = 0;
-        const agotados = [];
-        for (const [, grupo] of grupos) {
+        const noValidos = [];
+        grupos.forEach((grupo) => {
             const bloque = document.createElement('div');
             bloque.className = 'carrito-grupo';
-            const cab = document.createElement('div');
-            cab.className = 'carrito-grupo-titulo';
-            cab.textContent = grupo.nombre;
-            bloque.append(cab);
-
-            for (const { item, prod } of grupo.items) {
-                const subtotal = prod.precio * item.cantidad;
-                total += subtotal;
-                if (!prod.disponible) agotados.push(prod.nombre);
-
-                const li = document.createElement('div');
-                li.className = 'carrito-item' + (prod.disponible ? '' : ' agotado');
-
+            bloque.append(texto('div', grupo.nombre, 'carrito-grupo-titulo'));
+            grupo.items.forEach((item) => {
+                total += item.precio * item.cantidad;
+                if (!item.disponible) noValidos.push(item.nombre);
                 const fila = document.createElement('div');
-                fila.className = 'carrito-fila';
-                const nombre = document.createElement('span');
-                nombre.className = 'carrito-nombre';
-                nombre.textContent = prod.nombre;
-                const sub = document.createElement('span');
-                sub.textContent = precio(subtotal);
-                fila.append(nombre, sub);
-
+                fila.className = 'carrito-item' + (item.disponible ? '' : ' agotado');
+                const arriba = document.createElement('div');
+                arriba.className = 'carrito-fila';
+                arriba.append(texto('span', item.nombre, 'carrito-nombre'),
+                        texto('span', precio(item.precio * item.cantidad)));
                 const controles = document.createElement('div');
                 controles.className = 'carrito-controles';
-                const cantidad = document.createElement('span');
-                cantidad.className = 'carrito-cantidad';
-                cantidad.textContent = item.cantidad;
-                controles.append(
-                    botonMini('−', 'Quitar uno', () => cambiarCantidad(item.id, -1)),
-                    cantidad,
-                    botonMini('+', 'Agregar uno', () => cambiarCantidad(item.id, 1),
-                        !prod.disponible || item.cantidad >= CANTIDAD_MAXIMA),
-                    botonMini('Quitar', 'Quitar del carrito', () => quitarDelCarrito(item.id))
-                );
-                if (!prod.disponible) {
-                    const et = document.createElement('span');
-                    et.className = 'estado estado-agotado';
-                    et.textContent = 'Agotado';
-                    controles.append(et);
-                }
-                li.append(fila, controles);
-                bloque.append(li);
-            }
+                controles.append(botonMini('−', () => cambiarCantidad(item.id, -1)),
+                        texto('span', String(item.cantidad), 'carrito-cantidad'),
+                        botonMini('+', () => cambiarCantidad(item.id, 1), !item.disponible),
+                        botonMini('Quitar', () => {
+                            comprador.carrito = comprador.carrito.filter((i) => i.id !== item.id);
+                            dibujarCarrito();
+                        }));
+                if (!item.disponible) controles.append(texto('span', item.retirado ? 'Retirado' : 'Agotado', 'estado estado-agotado'));
+                fila.append(arriba, controles);
+                bloque.append(fila);
+            });
             cont.append(bloque);
-        }
-
+        });
         $('carrito-vacio').hidden = comprador.carrito.length > 0;
         $('carrito-total').textContent = precio(total);
-
-        if (agotados.length > 0) {
-            mensajeCarrito('aviso', (agotados.length === 1 ? 'Se agotó: ' : 'Se agotaron: ')
-                + agotados.join(', ') + '. Quítalos del carrito para poder confirmar.', 'agotados');
-        } else if ($('mensaje-carrito').dataset.origen === 'agotados') {
-            ocultarMensajeCarrito();
-        }
-
-        const boton = $('confirmar-compra');
-        boton.disabled = comprador.enviando || comprador.carrito.length === 0 || agotados.length > 0;
-        boton.textContent = comprador.enviando ? 'Enviando…' : 'Confirmar pedido';
-    }
-
-    function mensajeCarrito(tipo, texto, origen) {
-        const m = $('mensaje-carrito');
-        m.className = 'mensaje ' + tipo;
-        m.textContent = texto;
-        m.dataset.origen = origen || '';
-        m.hidden = false;
-    }
-    function ocultarMensajeCarrito() {
-        const m = $('mensaje-carrito');
-        m.hidden = true; m.textContent = ''; m.dataset.origen = '';
-    }
-
-    function aplicarDisponibilidad(lista) {
-        for (const { productoId, disponible } of lista) {
-            const prod = comprador.productos.get(productoId);
-            if (!prod || prod.disponible === disponible) continue;
-            prod.disponible = disponible;
-            prod.elemento.classList.toggle('agotado', !disponible);
-            prod.estadoEl.textContent = disponible ? 'Disponible' : 'Agotado';
-            prod.estadoEl.className = 'estado ' + (disponible ? 'estado-ok' : 'estado-agotado');
-            prod.botonEl.disabled = !disponible;
-            prod.botonEl.textContent = disponible ? 'Agregar' : 'No disponible';
-            prod.elemento.classList.add('cambio');
-            setTimeout(() => prod.elemento.classList.remove('cambio'), 1500);
-        }
-        dibujarCarrito();
-    }
-
-    async function refrescarDisponibilidadComprador() {
-        // Agrupar productos por chaza y consultar cada una.
-        const chazas = new Set();
-        for (const prod of comprador.productos.values()) chazas.add(prod.chazaId);
-        try {
-            for (const chazaId of chazas) {
-                const lista = await api('/api/chazas/' + chazaId + '/disponibilidad');
-                aplicarDisponibilidad(lista);
-            }
-            marcarEstado('Disponibilidad actualizada a las ' + new Date().toLocaleTimeString('es-CO'));
-        } catch (e) {
-            marcarEstado('No se pudo actualizar la disponibilidad. Reintentando…', true);
-        }
+        if (noValidos.length) mensajeCarrito('aviso', 'Quita estos productos antes de confirmar: ' + noValidos.join(', '), 'catalogo');
+        else if ($('mensaje-carrito').dataset.origen === 'catalogo') ocultarMensajeCarrito();
+        $('confirmar-compra').disabled = comprador.enviando || !comprador.carrito.length || noValidos.length > 0;
+        $('confirmar-compra').textContent = comprador.enviando ? 'Enviando…' : 'Confirmar pedido';
     }
 
     async function confirmarCompra() {
         const nombre = $('nombre-estudiante').value.trim();
-        if (!nombre) {
-            mensajeCarrito('error', 'Escribe tu nombre para identificar el pedido.');
-            $('nombre-estudiante').focus();
-            return;
-        }
-        comprador.enviando = true;
-        dibujarCarrito();
+        if (!nombre) { mensajeCarrito('error', 'Escribe tu nombre.'); return $('nombre-estudiante').focus(); }
+        comprador.enviando = true; dibujarCarrito();
         try {
             const resultado = await api('/api/compras', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    nombreEstudiante: nombre,
-                    items: comprador.carrito.map((i) => ({ productoId: i.id, cantidad: i.cantidad }))
-                })
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nombreEstudiante: nombre,
+                    items: comprador.carrito.map((i) => ({ productoId: i.id, cantidad: i.cantidad })) })
             });
+            guardarSeguimientos(resultado.pedidos);
             comprador.carrito = [];
             $('nombre-estudiante').value = '';
-            ocultarMensajeCarrito();
             dibujarCarrito();
             mostrarConfirmacion(resultado);
-            await refrescarDisponibilidadComprador();
-        } catch (e) {
-            if (e.status === 409 && e.datos && Array.isArray(e.datos.productosAgotados)) {
-                aplicarDisponibilidad(e.datos.productosAgotados.map((p) => ({ productoId: p.productoId, disponible: false })));
-            } else {
-                mensajeCarrito('error', e.message || 'No se pudo registrar el pedido.');
-            }
-        } finally {
-            comprador.enviando = false;
-            dibujarCarrito();
-        }
+            await cargarSeguimientos();
+        } catch (e) { mensajeCarrito('error', e.message); }
+        finally { comprador.enviando = false; dibujarCarrito(); }
     }
 
     function mostrarConfirmacion(resultado) {
-        const cont = $('compra-confirmada');
-        cont.replaceChildren();
-        cont.hidden = false;
-
-        const ok = document.createElement('div');
-        ok.className = 'mensaje exito';
-        ok.textContent = resultado.pedidos.length === 1
-            ? 'Tu pedido quedó en la cola de la chaza.'
-            : 'Tus pedidos quedaron en la cola de cada chaza.';
-        cont.append(ok);
-
-        for (const pedido of resultado.pedidos) {
-            const bloque = document.createElement('div');
-            bloque.className = 'confirmacion-pedido';
-            const titulo = document.createElement('div');
-            titulo.className = 'confirmacion-titulo';
-            // Aquí se nota el caso de uso: el pedido entra a la cola con su estado.
-            titulo.textContent = 'Pedido #' + pedido.id + ' · ' + pedido.chazaNombre + ' · ' + pedido.estado;
-            bloque.append(titulo);
-
-            const ul = document.createElement('ul');
-            ul.className = 'confirmacion-items';
-            for (const it of pedido.items) {
-                const li = document.createElement('li');
-                li.textContent = it.cantidad + ' × ' + it.producto + '  (' + precio(it.subtotal) + ')';
-                ul.append(li);
-            }
-            const tot = document.createElement('div');
-            tot.className = 'confirmacion-total';
-            tot.textContent = 'Total: ' + precio(pedido.total);
-            bloque.append(ul, tot);
-            cont.append(bloque);
-        }
-        cont.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const cont = $('compra-confirmada'); cont.replaceChildren(); cont.hidden = false;
+        cont.append(texto('div', resultado.pedidos.length === 1
+                ? 'Tu pedido entró a la cola.' : 'Cada pedido entró a la cola de su chaza.', 'mensaje exito'));
+        resultado.pedidos.forEach((p) => {
+            const b = document.createElement('div'); b.className = 'confirmacion-pedido';
+            b.append(texto('div', 'Pedido #' + p.id + ' · ' + p.chazaNombre + ' · ' + p.estado, 'confirmacion-titulo'),
+                    texto('div', 'El PIN aparecerá en “Mis pedidos” cuando esté listo.', 'nota'));
+            cont.append(b);
+        });
     }
 
-    // ============================================================
-    //  MODO VENDEDOR
-    // ============================================================
-    const vendedor = { chazaId: null };
+    function guardarSeguimientos(pedidos) {
+        const guardados = leerSeguimientos();
+        pedidos.forEach((p) => guardados.unshift({ id: p.id, token: p.tokenSeguimiento, chaza: p.chazaNombre }));
+        localStorage.setItem(CLAVE_SEGUIMIENTOS, JSON.stringify(guardados.slice(0, 50)));
+    }
+
+    function leerSeguimientos() {
+        try { return JSON.parse(localStorage.getItem(CLAVE_SEGUIMIENTOS) || '[]'); }
+        catch (e) { return []; }
+    }
+
+    async function cargarSeguimientos() {
+        const guardados = leerSeguimientos();
+        const cont = $('mis-pedidos'); cont.replaceChildren();
+        $('sin-seguimientos').hidden = guardados.length > 0;
+        for (const ref of guardados) {
+            try {
+                const p = await api('/api/pedidos/seguimiento/' + encodeURIComponent(ref.token));
+                cont.append(tarjetaSeguimiento(p, ref.token));
+            } catch (e) { if (e.status !== 404) throw e; }
+        }
+    }
+
+    function tarjetaSeguimiento(p, token) {
+        const card = document.createElement('article'); card.className = 'seguimiento-card';
+        const cab = document.createElement('div'); cab.className = 'pedido-cab';
+        cab.append(texto('strong', 'Pedido #' + p.id + ' · ' + p.chazaNombre),
+                texto('span', p.estado, 'estado ' + (p.estadoCodigo === 'ENTREGADO' ? 'estado-ok' : 'estado-info')));
+        card.append(cab);
+        if (p.pin) card.append(texto('div', 'PIN para reclamar: ' + p.pin, 'pin-comprador'));
+        const lista = document.createElement('ul'); lista.className = 'pedido-items';
+        p.items.forEach((i) => lista.append(texto('li', i.cantidad + ' × ' + i.producto)));
+        const olvidar = botonAccion('Olvidar', () => {
+            const nuevos = leerSeguimientos().filter((r) => r.token !== token);
+            localStorage.setItem(CLAVE_SEGUIMIENTOS, JSON.stringify(nuevos)); cargarSeguimientos();
+        });
+        olvidar.classList.add('boton-secundario-pequeno');
+        card.append(lista, olvidar);
+        return card;
+    }
+
+    function mensajeCarrito(tipo, mensaje, origen) {
+        mostrarMensaje($('mensaje-carrito'), tipo, mensaje); $('mensaje-carrito').dataset.origen = origen || '';
+    }
+    function ocultarMensajeCarrito() { ocultarMensaje($('mensaje-carrito')); $('mensaje-carrito').dataset.origen = ''; }
+
+    // ==================== VENDEDOR ====================
+    const vendedor = { sesion: null, menu: null, editando: false, pinValidado: null, intervaloBloqueo: null };
 
     async function entrarVendedor() {
-        const selector = $('selector-chaza');
-        if (!selector.dataset.cargado) {
-            const chazas = await api('/api/chazas');
-            selector.replaceChildren();
-            for (const c of chazas) {
-                const op = document.createElement('option');
-                op.value = c.id;
-                op.textContent = c.nombre;
-                selector.append(op);
-            }
-            selector.dataset.cargado = '1';
-            selector.addEventListener('change', () => seleccionarChazaVendedor(Number(selector.value)));
-        }
-        await seleccionarChazaVendedor(Number(selector.value));
+        restaurarBloqueoLocal();
+        const sesion = await api('/api/auth/sesion');
+        if (modo !== 'vendedor') return;
+        if (sesion.autenticado) await mostrarPanelVendedor(sesion);
+        else mostrarLogin();
     }
 
-    async function seleccionarChazaVendedor(chazaId) {
-        vendedor.chazaId = chazaId;
-        ocultarMensajeVendedor();
-        await Promise.all([dibujarInventario(), dibujarCola()]);
-        programarRefresco(refrescarVendedor);
-        marcarEstado('Panel del vendedor cargado');
+    // El servidor no tiene sesión de vendedor: se muestra el formulario y se olvida la marca de la pestaña.
+    function mostrarLogin() {
+        sessionStorage.removeItem(CLAVE_VENDEDOR_PESTANA);
+        cancelarRefresco();
+        limpiarVendedor();
+    }
+
+    async function mostrarPanelVendedor(sesion) {
+        limpiarVendedor();
+        vendedor.sesion = sesion;
+        sessionStorage.setItem(CLAVE_VENDEDOR_PESTANA, '1');
+        $('login-vendedor').hidden = true;
+        $('panel-vendedor').hidden = false;
+        $('nombre-chaza-vendedor').textContent = sesion.chazaNombre;
+        $('usuario-vendedor').textContent = sesion.usuario;
+        await refrescarVendedor();
+        if (modo === 'vendedor' && vendedor.sesion === sesion) programarRefresco(refrescarVendedor);
+    }
+
+    async function iniciarSesion(evento) {
+        evento.preventDefault();
+        try {
+            const sesion = await api('/api/auth/login', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ usuario: $('login-usuario').value.trim(), password: $('login-password').value })
+            });
+            sessionStorage.setItem(CLAVE_VENDEDOR_PESTANA, '1');
+            sessionStorage.removeItem('chazapp-bloqueo-hasta');
+            detenerContadorBloqueo();
+            ocultarMensaje($('mensaje-login'));
+            $('login-password').value = '';
+            // Si la pestaña pasó a modo comprador mientras el servidor respondía, la sesión no se deja abierta.
+            if (modo !== 'vendedor') { await salirDelModoVendedor(); return; }
+            await mostrarPanelVendedor(sesion);
+        } catch (e) {
+            mostrarMensaje($('mensaje-login'), 'error', e.message);
+            if (e.status === 423) iniciarBloqueo(Number(e.datos.segundosRestantes || 67));
+        }
+    }
+
+    async function cerrarSesion() {
+        if (await cerrarSesionServidor()) mostrarLogin();
+        else mensajeVendedor('error', 'No se pudo cerrar la sesión. Intenta de nuevo.');
+    }
+
+    /** Cierra la sesión en el servidor. Devuelve false si no se pudo (la marca se conserva para reintentar). */
+    async function cerrarSesionServidor() {
+        try {
+            await api('/api/auth/logout', { method: 'POST' });
+            sessionStorage.removeItem(CLAVE_VENDEDOR_PESTANA);
+            return true;
+        } catch (e) { return false; }
+    }
+
+    /**
+     * Al entrar al modo comprador: borra los datos del panel y, si el panel se abrió en esta pestaña,
+     * cierra la sesión. Devuelve null si no había nada que cerrar, true si se cerró y false si falló.
+     */
+    async function salirDelModoVendedor() {
+        limpiarVendedor();
+        if (!sessionStorage.getItem(CLAVE_VENDEDOR_PESTANA)) return null;
+        return cerrarSesionServidor();
+    }
+
+    // Deja la pantalla de vendedor como recién cargada: formulario de acceso visible y panel vacío.
+    function limpiarVendedor() {
+        vendedor.sesion = null; vendedor.menu = null; vendedor.pinValidado = null;
+        cerrarEditores();
+        ['cola-pendientes', 'cola-listos', 'inventario-vendedor', 'pedido-pin-validado']
+                .forEach((id) => $(id).replaceChildren());
+        $('pedido-pin-validado').hidden = true;
+        $('pin-entrega').value = '';
+        $('login-password').value = '';
+        $('nombre-chaza-vendedor').textContent = '';
+        $('usuario-vendedor').textContent = '';
+        ocultarMensaje($('mensaje-vendedor'));
+        $('login-vendedor').hidden = false;
+        $('panel-vendedor').hidden = true;
+    }
+
+    function iniciarBloqueo(segundos) {
+        const hasta = Date.now() + segundos * 1000;
+        sessionStorage.setItem('chazapp-bloqueo-hasta', String(hasta));
+        ejecutarContadorBloqueo(hasta);
+    }
+
+    function restaurarBloqueoLocal() {
+        const hasta = Number(sessionStorage.getItem('chazapp-bloqueo-hasta') || 0);
+        if (hasta > Date.now()) ejecutarContadorBloqueo(hasta);
+    }
+
+    function ejecutarContadorBloqueo(hasta) {
+        detenerContadorBloqueo();
+        const mostrados = new Set();
+        const tick = () => {
+            const restantes = Math.max(0, Math.ceil((hasta - Date.now()) / 1000));
+            $('contador-bloqueo').hidden = false;
+            $('contador-bloqueo').textContent = 'Acceso bloqueado: ' + restantes + ' s';
+            $('boton-login').disabled = restantes > 0;
+            if (restantes <= 33 && restantes > 0 && !mostrados.has('mitad')) {
+                mostrados.add('mitad'); intentarMostrarImagenBloqueo();
+            }
+            if (restantes === 0) {
+                if (!mostrados.has('final')) { mostrados.add('final'); intentarMostrarImagenBloqueo(); }
+                detenerContadorBloqueo();
+                sessionStorage.removeItem('chazapp-bloqueo-hasta');
+                $('contador-bloqueo').hidden = true;
+                $('boton-login').disabled = false;
+            }
+        };
+        tick();
+        vendedor.intervaloBloqueo = setInterval(tick, 250);
+    }
+
+    function detenerContadorBloqueo() {
+        if (vendedor.intervaloBloqueo) clearInterval(vendedor.intervaloBloqueo);
+        vendedor.intervaloBloqueo = null;
+    }
+
+    // Imágenes que pueden aparecer durante el bloqueo de acceso (están en static/img/).
+    const PROBABILIDAD_IMAGEN_BLOQUEO = 99.0033;     // imagen normal: 67 %
+    const PROBABILIDAD_IMAGEN_ESPECIAL = 0.0067;  // imagen especial: 0,67 %
+    const RUTA_IMAGEN_BLOQUEO = '/img/login-bloqueo.svg';
+    const RUTA_IMAGEN_ESPECIAL = '/img/login-bloqueo-especial.png';
+    const DURACION_IMAGEN_BLOQUEO_MS = 1000;
+
+    // Precarga para que no aparezcan vacías durante el segundo en que se muestran.
+    [RUTA_IMAGEN_BLOQUEO, RUTA_IMAGEN_ESPECIAL].forEach((ruta) => { new Image().src = ruta; });
+
+    function intentarMostrarImagenBloqueo() {
+        let ruta;
+        if (Math.random() < PROBABILIDAD_IMAGEN_ESPECIAL) {
+            ruta = RUTA_IMAGEN_ESPECIAL;
+        } else if (Math.random() < PROBABILIDAD_IMAGEN_BLOQUEO) {
+            ruta = RUTA_IMAGEN_BLOQUEO;
+        } else {
+            return;
+        }
+        const overlay = $('imagen-bloqueo-overlay');
+        overlay.querySelector('img').src = ruta;
+        overlay.hidden = false;
+        setTimeout(() => { overlay.hidden = true; }, DURACION_IMAGEN_BLOQUEO_MS);
     }
 
     async function refrescarVendedor() {
+        // Una respuesta que llega después de salir del panel (o de cambiar de cuenta) se descarta.
+        const sesion = vendedor.sesion;
+        const vigente = () => sesion !== null && modo === 'vendedor' && vendedor.sesion === sesion;
         try {
-            await Promise.all([dibujarInventario(), dibujarCola()]);
+            const cola = await api('/api/vendedor/cola');
+            if (!vigente()) return;
+            dibujarCola(cola);
+            if (!vendedor.editando) {
+                const menu = await api('/api/vendedor/menu');
+                if (!vigente()) return;
+                vendedor.menu = menu;
+                dibujarMenuAdmin();
+            }
             marcarEstado('Panel actualizado a las ' + new Date().toLocaleTimeString('es-CO'));
         } catch (e) {
-            marcarEstado('No se pudo actualizar el panel. Reintentando…', true);
+            if (!vigente()) return;
+            if (e.status === 401) mostrarLogin();
+            else marcarEstado('No se pudo actualizar el panel.', true);
         }
     }
 
-    // CU-04: inventario con botones de disponibilidad
-    async function dibujarInventario() {
-        const menu = await api('/api/chazas/' + vendedor.chazaId + '/menu');
-        const cont = $('inventario-vendedor');
-        cont.replaceChildren();
-
-        for (const cat of menu.categorias) {
-            const h = document.createElement('div');
-            h.className = 'categoria-nombre';
-            h.textContent = cat.nombre;
-            cont.append(h);
-
-            const ul = document.createElement('ul');
-            ul.className = 'lista-productos';
-            for (const p of cat.productos) {
-                const li = document.createElement('li');
-                li.className = 'producto' + (p.disponible ? '' : ' agotado');
-
-                const info = document.createElement('div');
-                info.className = 'producto-info';
-                const nom = document.createElement('div');
-                nom.className = 'producto-nombre';
-                nom.textContent = p.nombre;
-                info.append(nom);
-
-                const estado = document.createElement('span');
-                estado.className = 'estado ' + (p.disponible ? 'estado-ok' : 'estado-agotado');
-                estado.textContent = p.disponible ? 'Disponible' : 'Agotado';
-
-                const boton = document.createElement('button');
-                boton.type = 'button';
-                boton.className = 'boton' + (p.disponible ? '' : ' boton-primario');
-                boton.textContent = p.disponible ? 'Marcar agotado' : 'Reactivar';
-                boton.addEventListener('click', () => cambiarDisponibilidad(p.id, !p.disponible));
-
-                li.append(info, estado, boton);
-                ul.append(li);
-            }
-            cont.append(ul);
-        }
+    function dibujarMenuAdmin() {
+        const cont = $('inventario-vendedor'); cont.replaceChildren();
+        if (!vendedor.menu) return;
+        llenarSelectCategorias();
+        vendedor.menu.categorias.forEach((cat) => {
+            const bloque = document.createElement('section'); bloque.className = 'categoria-admin';
+            const cab = document.createElement('div'); cab.className = 'categoria-admin-cab';
+            cab.append(texto('strong', cat.nombre));
+            const acc = document.createElement('div'); acc.className = 'acciones-inline';
+            acc.append(botonMini('Editar', () => abrirCategoria(cat)),
+                    botonMini('Eliminar', () => eliminarCategoria(cat.id)));
+            cab.append(acc); bloque.append(cab);
+            const lista = document.createElement('ul'); lista.className = 'lista-productos';
+            cat.productos.forEach((p) => lista.append(filaProductoAdmin(p)));
+            bloque.append(lista); cont.append(bloque);
+        });
     }
 
-    async function cambiarDisponibilidad(productoId, disponible) {
+    function filaProductoAdmin(p) {
+        const fila = document.createElement('li'); fila.className = 'producto producto-admin' + (p.disponible ? '' : ' agotado');
+        if (p.imagenUrl) fila.append(imagen(p.imagenUrl, p.nombre, 'producto-miniatura'));
+        const info = document.createElement('div'); info.className = 'producto-info';
+        info.append(texto('div', p.nombre, 'producto-nombre'), texto('div', p.descripcion || '', 'producto-descripcion'),
+                texto('div', precio(p.precio), 'producto-precio'));
+        const estado = texto('span', p.disponible ? 'Disponible' : 'Agotado',
+                'estado ' + (p.disponible ? 'estado-ok' : 'estado-agotado'));
+        const acciones = document.createElement('div'); acciones.className = 'acciones-producto';
+        acciones.append(botonMini(p.disponible ? 'Agotar' : 'Reactivar', () => cambiarDisponibilidad(p)),
+                botonMini('Editar', () => abrirProducto(p)), botonMini('Eliminar', () => eliminarProducto(p.id)));
+        fila.append(info, estado, acciones);
+        return fila;
+    }
+
+    function abrirCategoria(cat) {
+        cerrarEditores(); vendedor.editando = true;
+        $('categoria-id').value = cat ? cat.id : '';
+        $('categoria-nombre').value = cat ? cat.nombre : '';
+        $('form-categoria').hidden = false; $('categoria-nombre').focus();
+    }
+
+    function abrirProducto(p) {
+        cerrarEditores(); vendedor.editando = true;
+        llenarSelectCategorias();
+        $('producto-id').value = p ? p.id : '';
+        $('producto-nombre').value = p ? p.nombre : '';
+        $('producto-descripcion').value = p ? (p.descripcion || '') : '';
+        $('producto-precio').value = p ? p.precio : '';
+        $('producto-categoria').value = p ? p.categoriaId : (vendedor.menu.categorias[0]?.id || '');
+        $('producto-imagen').value = '';
+        $('form-producto').hidden = false; $('producto-nombre').focus();
+    }
+
+    function cerrarEditores() {
+        $('form-categoria').hidden = true; $('form-producto').hidden = true; vendedor.editando = false;
+    }
+
+    function llenarSelectCategorias() {
+        const select = $('producto-categoria'); select.replaceChildren();
+        (vendedor.menu?.categorias || []).forEach((c) => {
+            const op = document.createElement('option'); op.value = c.id; op.textContent = c.nombre; select.append(op);
+        });
+    }
+
+    async function guardarCategoria(evento) {
+        evento.preventDefault();
+        const id = $('categoria-id').value;
         try {
-            await api('/api/chazas/' + vendedor.chazaId + '/productos/' + productoId + '/disponibilidad', {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ disponible })
+            await api('/api/vendedor/categorias' + (id ? '/' + id : ''), {
+                method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nombre: $('categoria-nombre').value.trim() })
             });
-            ocultarMensajeVendedor();
-            await dibujarInventario();
-        } catch (e) {
-            mensajeVendedor('error', e.message || 'No se pudo cambiar la disponibilidad.');
-        }
+            cerrarEditores(); await refrescarVendedor();
+        } catch (e) { mensajeVendedor('error', e.message); }
     }
 
-    // CU-02: cola de pedidos
-    async function dibujarCola() {
-        const cola = await api('/api/chazas/' + vendedor.chazaId + '/cola');
+    async function guardarProducto(evento) {
+        evento.preventDefault();
+        const id = $('producto-id').value;
+        try {
+            const producto = await api('/api/vendedor/productos' + (id ? '/' + id : ''), {
+                method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nombre: $('producto-nombre').value.trim(),
+                    descripcion: $('producto-descripcion').value.trim(),
+                    precio: Number($('producto-precio').value), categoriaId: Number($('producto-categoria').value) })
+            });
+            const archivo = $('producto-imagen').files[0];
+            if (archivo) {
+                const form = new FormData(); form.append('archivo', archivo);
+                await api('/api/vendedor/productos/' + producto.id + '/imagen', { method: 'POST', body: form });
+            }
+            cerrarEditores(); await refrescarVendedor();
+        } catch (e) { mensajeVendedor('error', e.message); }
+    }
 
-        const pendientes = $('cola-pendientes');
-        pendientes.replaceChildren();
+    async function cambiarDisponibilidad(p) {
+        try {
+            await api('/api/vendedor/productos/' + p.id + '/disponibilidad', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ disponible: !p.disponible })
+            });
+            await refrescarVendedor();
+        } catch (e) { mensajeVendedor('error', e.message); }
+    }
+
+    async function eliminarProducto(id) {
+        if (!confirm('¿Retirar este producto del menú? Los pedidos anteriores se conservarán.')) return;
+        try { await api('/api/vendedor/productos/' + id, { method: 'DELETE' }); await refrescarVendedor(); }
+        catch (e) { mensajeVendedor('error', e.message); }
+    }
+
+    async function eliminarCategoria(id) {
+        if (!confirm('¿Eliminar esta categoría vacía?')) return;
+        try { await api('/api/vendedor/categorias/' + id, { method: 'DELETE' }); await refrescarVendedor(); }
+        catch (e) { mensajeVendedor('error', e.message); }
+    }
+
+    function dibujarCola(cola) {
+        const pendientes = $('cola-pendientes'); pendientes.replaceChildren();
         $('cola-vacia').hidden = cola.pendientes.length > 0;
         cola.pendientes.forEach((p, i) => pendientes.append(tarjetaPedido(p, i + 1)));
-
-        const listos = $('cola-listos');
-        listos.replaceChildren();
+        const listos = $('cola-listos'); listos.replaceChildren();
         $('listos-vacio').hidden = cola.listos.length > 0;
         cola.listos.forEach((p) => listos.append(tarjetaPedido(p, null)));
     }
 
-    function tarjetaPedido(pedido, turno) {
-        const li = document.createElement('li');
-        li.className = 'pedido-cola';
-
-        const cab = document.createElement('div');
-        cab.className = 'pedido-cab';
-        const titulo = document.createElement('span');
-        titulo.className = 'pedido-titulo';
-        titulo.textContent = (turno ? turno + '. ' : '') + pedido.nombreEstudiante + ' · #' + pedido.id;
-        const estado = document.createElement('span');
-        estado.className = 'estado estado-info';
-        estado.textContent = pedido.estado;
-        cab.append(titulo, estado);
-
-        const hora = document.createElement('div');
-        hora.className = 'pedido-hora';
-        hora.textContent = 'Llegó: ' + new Date(pedido.fechaHora).toLocaleString('es-CO');
-
-        const items = document.createElement('ul');
-        items.className = 'pedido-items';
-        for (const it of pedido.items) {
-            const i = document.createElement('li');
-            i.textContent = it.cantidad + ' × ' + it.producto;
-            items.append(i);
+    function tarjetaPedido(p, turno) {
+        const card = document.createElement('li'); card.className = 'pedido-cola';
+        const cab = document.createElement('div'); cab.className = 'pedido-cab';
+        cab.append(texto('span', (turno ? turno + '. ' : '') + p.nombreEstudiante + ' · #' + p.id, 'pedido-titulo'),
+                texto('span', p.estado, 'estado estado-info'));
+        card.append(cab, texto('div', 'Llegó: ' + new Date(p.fechaHora).toLocaleString('es-CO'), 'pedido-hora'));
+        const items = document.createElement('ul'); items.className = 'pedido-items';
+        p.items.forEach((i) => items.append(texto('li', i.cantidad + ' × ' + i.producto)));
+        card.append(items, texto('div', 'Total: ' + precio(p.total), 'pedido-total'));
+        if (p.puedeMarcarListo || p.puedeAvanzar) {
+            const acciones = document.createElement('div'); acciones.className = 'acciones';
+            acciones.append(botonAccion(p.puedeMarcarListo ? 'Marcar listo' : 'Pasar a ' + p.siguienteEstado,
+                    () => avanzarPedido(p.id, p.puedeMarcarListo ? 'listo' : 'avanzar'), true));
+            card.append(acciones);
         }
-
-        const total = document.createElement('div');
-        total.className = 'pedido-total';
-        total.textContent = 'Total: ' + precio(pedido.total);
-
-        li.append(cab, hora, items, total);
-
-        // Acciones CU-02-HU-02 / HU-03
-        const acciones = document.createElement('div');
-        acciones.className = 'acciones';
-        if (pedido.puedeMarcarListo) {
-            acciones.append(crearAccion('Marcar listo', 'listo', pedido.id));
-        }
-        if (pedido.puedeAvanzar && !pedido.puedeMarcarListo) {
-            acciones.append(crearAccion('Pasar a ' + pedido.siguienteEstado, 'avanzar', pedido.id));
-        }
-        if (acciones.childElementCount > 0) li.append(acciones);
-
-        return li;
+        return card;
     }
 
-    function crearAccion(texto, tipo, pedidoId) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'boton boton-primario';
-        b.textContent = texto;
-        b.addEventListener('click', async () => {
-            b.disabled = true;
-            try {
-                await api('/api/chazas/' + vendedor.chazaId + '/pedidos/' + pedidoId + '/' + tipo, { method: 'POST' });
-                ocultarMensajeVendedor();
-                await dibujarCola();
-            } catch (e) {
-                mensajeVendedor('error', e.message || 'No se pudo actualizar el pedido.');
-                b.disabled = false;
-            }
-        });
-        return b;
+    async function avanzarPedido(id, accion) {
+        try { await api('/api/vendedor/pedidos/' + id + '/' + accion, { method: 'POST' }); await refrescarVendedor(); }
+        catch (e) { mensajeVendedor('error', e.message); }
     }
 
-    function mensajeVendedor(tipo, texto) {
-        const m = $('mensaje-vendedor');
-        m.className = 'mensaje ' + tipo;
-        m.textContent = texto;
-        m.hidden = false;
-    }
-    function ocultarMensajeVendedor() {
-        const m = $('mensaje-vendedor');
-        m.hidden = true; m.textContent = '';
+    async function validarPin(evento) {
+        evento.preventDefault();
+        const pin = $('pin-entrega').value;
+        try {
+            const p = await api('/api/vendedor/entregas/validar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin })
+            });
+            vendedor.pinValidado = { pedidoId: p.pedidoId, pin };
+            const cont = $('pedido-pin-validado'); cont.replaceChildren(); cont.hidden = false;
+            cont.append(texto('strong', 'Pedido #' + p.pedidoId + ' · ' + p.nombreEstudiante));
+            const lista = document.createElement('ul'); lista.className = 'pedido-items';
+            p.items.forEach((i) => lista.append(texto('li', i.cantidad + ' × ' + i.producto)));
+            cont.append(lista, texto('div', 'Total: ' + precio(p.total), 'pedido-total'),
+                    botonAccion('Confirmar entrega', confirmarEntrega, true));
+        } catch (e) { vendedor.pinValidado = null; $('pedido-pin-validado').hidden = true; mensajeVendedor('error', e.message); }
     }
 
-    // ============================================================
-    //  Cambio de modo
-    // ============================================================
+    async function confirmarEntrega() {
+        if (!vendedor.pinValidado) return;
+        try {
+            await api('/api/vendedor/pedidos/' + vendedor.pinValidado.pedidoId + '/entregar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pin: vendedor.pinValidado.pin })
+            });
+            vendedor.pinValidado = null; $('pedido-pin-validado').hidden = true; $('pin-entrega').value = '';
+            mensajeVendedor('exito', 'Pedido entregado correctamente.'); await refrescarVendedor();
+        } catch (e) { mensajeVendedor('error', e.message); }
+    }
+
+    function mensajeVendedor(tipo, mensaje) { mostrarMensaje($('mensaje-vendedor'), tipo, mensaje); }
+
+    // ==================== UTILIDADES Y EVENTOS ====================
+    function texto(tag, contenido, clase) {
+        const el = document.createElement(tag); el.textContent = contenido;
+        if (clase) el.className = clase; return el;
+    }
+    function imagen(src, alt, clase) { const img = document.createElement('img'); img.src = src; img.alt = alt; img.className = clase; return img; }
+    function botonAccion(etiqueta, accion, primario) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'boton' + (primario ? ' boton-primario' : '');
+        b.textContent = etiqueta; b.addEventListener('click', accion); return b;
+    }
+    function botonMini(etiqueta, accion, deshabilitado) {
+        const b = botonAccion(etiqueta, accion); b.classList.add('mini'); b.disabled = Boolean(deshabilitado); return b;
+    }
+    function mostrarMensaje(el, tipo, mensaje) { el.className = 'mensaje ' + tipo; el.textContent = mensaje; el.hidden = false; }
+    function ocultarMensaje(el) { el.hidden = true; el.textContent = ''; }
+
     async function cambiarModo(nuevo) {
         if (modo === nuevo) return;
-        modo = nuevo;
-        cancelarRefresco();
-
-        $('pantalla-inicio').hidden = true;
-        $('selector-modo').hidden = false;
-        document.querySelectorAll('#selector-modo .modo').forEach((b) => {
-            b.classList.toggle('activo', b.dataset.modo === nuevo);
-        });
-
-        $('pantalla-comprador').hidden = nuevo !== 'comprador';
-        $('pantalla-vendedor').hidden = nuevo !== 'vendedor';
-
-        try {
-            if (nuevo === 'comprador') await entrarComprador();
-            else await entrarVendedor();
-        } catch (e) {
-            marcarEstado('No se pudo cargar: ' + (e.message || 'error'), true);
-        }
+        modo = nuevo; cancelarRefresco();
+        $('pantalla-inicio').hidden = true; $('selector-modo').hidden = false;
+        document.querySelectorAll('#selector-modo .modo').forEach((b) => b.classList.toggle('activo', b.dataset.modo === nuevo));
+        $('pantalla-comprador').hidden = nuevo !== 'comprador'; $('pantalla-vendedor').hidden = nuevo !== 'vendedor';
+        try { if (nuevo === 'comprador') await entrarComprador(); else await entrarVendedor(); }
+        catch (e) { if (modo === nuevo) marcarEstado('No se pudo cargar: ' + e.message, true); }
     }
 
-    // ---- Eventos de arranque -------------------------------------------------
-    document.querySelectorAll('[data-modo]').forEach((el) => {
-        el.addEventListener('click', () => cambiarModo(el.dataset.modo));
-    });
+    document.querySelectorAll('[data-modo]').forEach((el) => el.addEventListener('click', () => cambiarModo(el.dataset.modo)));
     $('confirmar-compra').addEventListener('click', confirmarCompra);
+    $('form-login').addEventListener('submit', iniciarSesion);
+    $('cerrar-sesion').addEventListener('click', cerrarSesion);
+    $('agregar-categoria').addEventListener('click', () => abrirCategoria(null));
+    $('agregar-producto').addEventListener('click', () => abrirProducto(null));
+    $('form-categoria').addEventListener('submit', guardarCategoria);
+    $('form-producto').addEventListener('submit', guardarProducto);
+    document.querySelectorAll('.cancelar-editor').forEach((b) => b.addEventListener('click', cerrarEditores));
+    $('form-pin').addEventListener('submit', validarPin);
 })();

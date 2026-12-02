@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 520" role="img" aria-label="Persona con computador y una idea">
+  <rect width="720" height="520" fill="#f8fafc"/>
+  <circle cx="360" cy="260" r="220" fill="#eef2f7" stroke="#c9d2df" stroke-width="4"/>
+  <path d="M150 350h300l50 90H100z" fill="#4a5568"/>
+  <rect x="135" y="220" width="330" height="190" rx="12" fill="#2d3748"/>
+  <rect x="155" y="240" width="290" height="150" rx="6" fill="#dbeafe"/>
+  <circle cx="360" cy="315" r="22" fill="#fff" opacity=".7"/>
+  <circle cx="520" cy="170" r="68" fill="#ffd54f" stroke="#c28b00" stroke-width="5"/>
+  <path d="M520 106v-32M584 170h32M456 170h-32M565 125l22-22M475 125l-22-22" stroke="#c28b00" stroke-width="10" stroke-linecap="round"/>
+  <path d="M493 177q27-35 54 0l-10 42h-34z" fill="#fff7c2" stroke="#c28b00" stroke-width="4"/>
+  <rect x="501" y="219" width="38" height="16" rx="5" fill="#c28b00"/>
+  <circle cx="560" cy="340" r="52" fill="#a6192e"/>
+  <path d="M538 340l14 14 30-34" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="360" y="485" text-anchor="middle" font-family="Segoe UI,Arial" font-size="24" fill="#334155">Espera un momento antes de volver a intentarlo</text>
+</svg>

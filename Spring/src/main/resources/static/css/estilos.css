@@ -177,21 +177,29 @@ a { color: var(--foco); }
 .pestana:hover { background: #f0f0f0; }
 .pestana.activa { background: var(--ventana); border-color: var(--borde); color: var(--texto); font-weight: 600; }
 
-.lista-productos { list-style: none; margin: 0; padding: 0; }
+/* Fila de producto: [miniatura] [nombre y descripción] [precio · estado · botón].
+   El texto usa el espacio libre y puede ocupar varias líneas; la miniatura y los
+   controles conservan su ancho, así ningún elemento se monta sobre otro. */
+.lista-productos { list-style: none; margin: 0; padding: 0; container: lista-productos / inline-size; }
 .producto {
-    display: grid;
-    grid-template-columns: 1fr auto auto 120px;
-    gap: 12px;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 8px 12px;
     padding: 10px 14px;
     border-bottom: 1px solid var(--borde-suave);
     transition: background-color .3s;
 }
 .producto:last-child { border-bottom: none; }
+.producto-miniatura { flex: 0 0 64px; width: 64px; height: 64px; object-fit: cover;
+    border: 1px solid var(--borde); border-radius: 3px; }
+.producto-info { flex: 1 1 180px; min-width: 0; overflow-wrap: break-word; }
 .producto-nombre { font-weight: 600; }
 .producto-descripcion { font-size: 12.5px; color: var(--texto-sec); }
 .producto-precio { font-weight: 600; white-space: nowrap; }
-.producto .agregar { width: 100%; }
+.producto-compra { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+    gap: 8px 12px; margin-left: auto; }
+.producto .agregar { flex: 0 0 120px; }
 
 /* Productos agotados: se distinguen a simple vista (CU-05-M01) */
 .producto.agotado { background: #f7f7f7; }
@@ -243,7 +251,6 @@ a { color: var(--foco); }
 @media (max-width: 860px) {
     .dos-columnas { grid-template-columns: 1fr; }
     .carrito { position: static; }
-    .producto { grid-template-columns: 1fr auto; }
     .marca-sub { display: none; }
     .cabecera-chaza { flex-direction: column; align-items: flex-start; }
 }
@@ -325,5 +332,50 @@ a { color: var(--foco); }
 .pedido-total { font-size: 13px; font-weight: 600; }
 .pedido-cola .acciones { margin-top: 6px; }
 
-/* El inventario del vendedor usa dos columnas (info + acción) */
-#inventario-vendedor .producto { grid-template-columns: 1fr auto auto; }
+/* ============================================================
+   CU-03, CU-07 y acceso de vendedores
+   ============================================================ */
+.login-panel { max-width: 430px; margin: 30px auto; }
+.contador-bloqueo { margin: 10px 0; padding: 10px; text-align: center; font-size: 18px; font-weight: 700;
+    color: var(--error-borde); background: var(--error-fondo); border: 1px solid var(--error-borde); }
+.cabecera-panel-vendedor { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.acciones-arriba { margin: 0 0 10px; }
+.editor-menu { background: #f7f7f7; border: 1px solid var(--borde); padding: 10px; margin: 10px 0; }
+.form-dos-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.categoria-admin { border: 1px solid var(--borde-suave); margin-top: 10px; }
+.categoria-admin-cab { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; background: var(--barra); }
+.acciones-inline, .acciones-producto { display: flex; gap: 5px; flex-wrap: wrap; }
+
+/* Fila del inventario del vendedor: los botones de acción usan un ancho fijo. */
+.producto-admin .acciones-producto { flex: 0 0 170px; justify-content: flex-end; }
+
+.mis-pedidos-panel { margin-top: 16px; }
+.seguimientos { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.seguimiento-card { border: 1px solid var(--borde-suave); border-radius: 3px; padding: 10px; background: #fafafa; }
+.pin-comprador { margin: 10px 0; padding: 9px; text-align: center; color: #fff; background: var(--acento);
+    font-size: 18px; font-weight: 700; letter-spacing: 2px; border-radius: 3px; }
+.boton-secundario-pequeno { padding: 2px 8px; font-size: 12px; }
+
+.form-pin { display: flex; gap: 8px; margin-bottom: 8px; }
+.pin-campo { max-width: 120px; font-size: 20px; letter-spacing: 5px; text-align: center; }
+.pedido-validado { padding: 10px; margin: 8px 0 14px; background: var(--exito-fondo); border-left: 4px solid var(--exito-borde); }
+
+.imagen-bloqueo-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.45); }
+.imagen-bloqueo-overlay[hidden] { display: none; }
+.imagen-bloqueo-overlay img { width: min(520px, 86vw); max-height: 80vh; object-fit: contain; background: #fff;
+    border: 4px solid #fff; border-radius: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+
+@media (max-width: 860px) {
+    .cabecera-panel-vendedor { flex-direction: column; }
+    .form-dos-columnas { grid-template-columns: 1fr; }
+}
+
+/* Listas angostas (celular o ventana pequeña): los controles de todas las filas
+   bajan juntos a una segunda línea, en vez de apretar el texto. */
+@container lista-productos (max-width: 600px) {
+    .producto-compra { flex-basis: 100%; }
+}
+@container lista-productos (max-width: 560px) {
+    .producto-admin .acciones-producto { flex-basis: 100%; justify-content: flex-start; }
+}
