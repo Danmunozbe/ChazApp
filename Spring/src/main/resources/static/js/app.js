@@ -426,10 +426,29 @@
         vendedor.intervaloBloqueo = null;
     }
 
+    // Imágenes que pueden aparecer durante el bloqueo de acceso (están en static/img/).
+    const PROBABILIDAD_IMAGEN_BLOQUEO = 99.0033;     // imagen normal: 67 %
+    const PROBABILIDAD_IMAGEN_ESPECIAL = 0.0067;  // imagen especial: 0,67 %
+    const RUTA_IMAGEN_BLOQUEO = '/img/login-bloqueo.svg';
+    const RUTA_IMAGEN_ESPECIAL = '/img/login-bloqueo-especial.png';
+    const DURACION_IMAGEN_BLOQUEO_MS = 1000;
+
+    // Precarga para que no aparezcan vacías durante el segundo en que se muestran.
+    [RUTA_IMAGEN_BLOQUEO, RUTA_IMAGEN_ESPECIAL].forEach((ruta) => { new Image().src = ruta; });
+
     function intentarMostrarImagenBloqueo() {
-        if (Math.random() >= 0.67) return;
-        const overlay = $('imagen-bloqueo-overlay'); overlay.hidden = false;
-        setTimeout(() => { overlay.hidden = true; }, 1000);
+        let ruta;
+        if (Math.random() < PROBABILIDAD_IMAGEN_ESPECIAL) {
+            ruta = RUTA_IMAGEN_ESPECIAL;
+        } else if (Math.random() < PROBABILIDAD_IMAGEN_BLOQUEO) {
+            ruta = RUTA_IMAGEN_BLOQUEO;
+        } else {
+            return;
+        }
+        const overlay = $('imagen-bloqueo-overlay');
+        overlay.querySelector('img').src = ruta;
+        overlay.hidden = false;
+        setTimeout(() => { overlay.hidden = true; }, DURACION_IMAGEN_BLOQUEO_MS);
     }
 
     async function refrescarVendedor() {
