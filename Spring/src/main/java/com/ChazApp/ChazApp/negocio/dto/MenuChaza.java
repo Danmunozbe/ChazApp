@@ -2,7 +2,7 @@ package com.ChazApp.ChazApp.negocio.dto;
 
 import java.util.List;
 
-/** Menú público completo de una chaza, agrupado por categoría. */
+/** Menú público completo de una chaza, agrupado por categoría (CU-05). */
 public record MenuChaza(
         Long chazaId,
         String nombre,
