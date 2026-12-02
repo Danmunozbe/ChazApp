@@ -10,9 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/**
- * Categoría de productos dentro del menú de una chaza (Burritos, Bebidas, ...).
- */
+/** Categoría de productos dentro del menú de una chaza. */
 @Entity
 @Table(name = "categorias")
 public class Categoria {
@@ -28,27 +26,33 @@ public class Categoria {
     @Column(nullable = false, length = 100)
     private String nombre;
 
-    /** Posición de la categoría al mostrar el menú. */
     @Column(nullable = false)
     private int orden;
+
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean eliminada = false;
 
     protected Categoria() {
         // Requerido por JPA
     }
 
-    public Long getId() {
-        return id;
+    public Categoria(Chaza chaza, String nombre, int orden) {
+        this.chaza = chaza;
+        this.nombre = nombre;
+        this.orden = orden;
     }
 
-    public Chaza getChaza() {
-        return chaza;
+    public void renombrar(String nombre) {
+        this.nombre = nombre;
     }
 
-    public String getNombre() {
-        return nombre;
+    public void eliminar() {
+        this.eliminada = true;
     }
 
-    public int getOrden() {
-        return orden;
-    }
+    public Long getId() { return id; }
+    public Chaza getChaza() { return chaza; }
+    public String getNombre() { return nombre; }
+    public int getOrden() { return orden; }
+    public boolean isEliminada() { return eliminada; }
 }

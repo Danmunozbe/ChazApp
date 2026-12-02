@@ -10,9 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
-/**
- * Línea de un pedido: producto, cantidad y precio unitario al momento de pedir.
- */
+/** Línea de un pedido con una copia histórica del nombre y precio del producto. */
 @Entity
 @Table(name = "items_pedido")
 public class ItemPedido {
@@ -29,6 +27,9 @@ public class ItemPedido {
     @JoinColumn(name = "producto_id", nullable = false)
     private Producto producto;
 
+    @Column(name = "nombre_producto", length = 100)
+    private String nombreProducto;
+
     @Column(nullable = false)
     private int cantidad;
 
@@ -42,6 +43,7 @@ public class ItemPedido {
     ItemPedido(Pedido pedido, Producto producto, int cantidad, int precioUnitario) {
         this.pedido = pedido;
         this.producto = producto;
+        this.nombreProducto = producto.getNombre();
         this.cantidad = cantidad;
         this.precioUnitario = precioUnitario;
     }
@@ -50,19 +52,11 @@ public class ItemPedido {
         return cantidad * precioUnitario;
     }
 
-    public Long getId() {
-        return id;
+    public Long getId() { return id; }
+    public Producto getProducto() { return producto; }
+    public String getNombreProducto() {
+        return nombreProducto == null ? producto.getNombre() : nombreProducto;
     }
-
-    public Producto getProducto() {
-        return producto;
-    }
-
-    public int getCantidad() {
-        return cantidad;
-    }
-
-    public int getPrecioUnitario() {
-        return precioUnitario;
-    }
+    public int getCantidad() { return cantidad; }
+    public int getPrecioUnitario() { return precioUnitario; }
 }
