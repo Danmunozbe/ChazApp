@@ -1,5 +1,7 @@
 package com.ChazApp.ChazApp.presentacion.api;
 
+import com.ChazApp.ChazApp.negocio.excepcion.CredencialesInvalidasException;
+import com.ChazApp.ChazApp.negocio.excepcion.CuentaBloqueadaException;
 import com.ChazApp.ChazApp.negocio.excepcion.PedidoInvalidoException;
 import com.ChazApp.ChazApp.negocio.excepcion.ProductosAgotadosException;
 import com.ChazApp.ChazApp.negocio.excepcion.ProductosAgotadosException.ProductoAgotado;
@@ -10,16 +12,20 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.List;
 
-/** Traduce las excepciones de negocio a respuestas JSON con un mensaje legible. */
+/** Traduce excepciones de negocio a respuestas JSON legibles. */
 @RestControllerAdvice(basePackageClasses = ManejadorErroresApi.class)
 public class ManejadorErroresApi {
 
-    public record RespuestaError(String mensaje, List<ProductoAgotado> productosAgotados) {
+    public record RespuestaError(
+            String mensaje,
+            List<ProductoAgotado> productosAgotados,
+            Long segundosRestantes) {
         static RespuestaError de(String mensaje) {
-            return new RespuestaError(mensaje, List.of());
+            return new RespuestaError(mensaje, List.of(), null);
         }
     }
 
@@ -28,11 +34,21 @@ public class ManejadorErroresApi {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(RespuestaError.de(ex.getMessage()));
     }
 
-    /** 409: el pedido tiene productos agotados; se devuelven para avisar al estudiante. */
     @ExceptionHandler(ProductosAgotadosException.class)
     public ResponseEntity<RespuestaError> agotados(ProductosAgotadosException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new RespuestaError(ex.getMessage(), ex.getProductosAgotados()));
+                .body(new RespuestaError(ex.getMessage(), ex.getProductosAgotados(), null));
+    }
+
+    @ExceptionHandler(CredencialesInvalidasException.class)
+    public ResponseEntity<RespuestaError> credenciales(CredencialesInvalidasException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(RespuestaError.de(ex.getMessage()));
+    }
+
+    @ExceptionHandler(CuentaBloqueadaException.class)
+    public ResponseEntity<RespuestaError> bloqueada(CuentaBloqueadaException ex) {
+        return ResponseEntity.status(HttpStatus.LOCKED)
+                .body(new RespuestaError(ex.getMessage(), List.of(), ex.getSegundosRestantes()));
     }
 
     @ExceptionHandler(PedidoInvalidoException.class)
@@ -46,8 +62,13 @@ public class ManejadorErroresApi {
                 .map(e -> e.getDefaultMessage())
                 .distinct()
                 .reduce((a, b) -> a + " " + b)
-                .orElse("Datos del pedido inválidos.");
+                .orElse("Datos inválidos.");
         return ResponseEntity.badRequest().body(RespuestaError.de(mensaje));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<RespuestaError> imagenDemasiadoGrande(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.badRequest().body(RespuestaError.de("La imagen no puede superar 2 MB."));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
