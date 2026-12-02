@@ -39,19 +39,24 @@
     // ---- Estado global -------------------------------------------------------
     let modo = null;                 // 'comprador' | 'vendedor'
     let temporizador = null;         // setTimeout del refresco activo
+    let refrescoToken = 0;           // invalida ciclos en vuelo al cambiar modo o chaza
     const estadoRefresco = $('estado-refresco');
     const estadoIntervalo = $('estado-intervalo');
     estadoIntervalo.textContent = 'Se actualiza cada ' + (INTERVALO / 1000) + ' s';
 
     function programarRefresco(fn) {
         cancelarRefresco();
+        const token = refrescoToken;
         const ciclo = async () => {
+            if (token !== refrescoToken) return;
             await fn();
+            if (token !== refrescoToken) return;
             temporizador = setTimeout(ciclo, INTERVALO);
         };
         temporizador = setTimeout(ciclo, INTERVALO);
     }
     function cancelarRefresco() {
+        refrescoToken++;
         if (temporizador) { clearTimeout(temporizador); temporizador = null; }
     }
 

@@ -69,8 +69,9 @@ public class Pedido {
     /** CU-02: cambia el estado al destino si la transición es válida. */
     public void cambiarEstado(EstadoPedido destino) {
         if (!estado.puedeAvanzarA(destino)) {
+            String etiquetaDestino = destino == null ? "null" : destino.getEtiqueta();
             throw new IllegalStateException("No se puede pasar de " + estado.getEtiqueta()
-                    + " a " + destino.getEtiqueta() + ".");
+                    + " a " + etiquetaDestino + ".");
         }
         this.estado = destino;
     }
