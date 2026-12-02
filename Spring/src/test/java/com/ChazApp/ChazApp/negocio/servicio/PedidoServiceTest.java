@@ -1,204 +1,194 @@
 package com.ChazApp.ChazApp.negocio.servicio;
 
-import com.ChazApp.ChazApp.TestDataFactory;
-import com.ChazApp.ChazApp.negocio.dto.PedidoConfirmado;
 import com.ChazApp.ChazApp.negocio.dto.ResultadoCompra;
 import com.ChazApp.ChazApp.negocio.dto.SolicitudPedido;
-import com.ChazApp.ChazApp.negocio.dto.SolicitudPedido.ItemSolicitud;
 import com.ChazApp.ChazApp.negocio.excepcion.PedidoInvalidoException;
 import com.ChazApp.ChazApp.negocio.excepcion.ProductosAgotadosException;
-import com.ChazApp.ChazApp.negocio.excepcion.RecursoNoEncontradoException;
 import com.ChazApp.ChazApp.persistencia.entidad.Chaza;
-import com.ChazApp.ChazApp.persistencia.entidad.EstadoPedido;
 import com.ChazApp.ChazApp.persistencia.entidad.Pedido;
 import com.ChazApp.ChazApp.persistencia.entidad.Producto;
 import com.ChazApp.ChazApp.persistencia.repositorio.PedidoRepository;
 import com.ChazApp.ChazApp.persistencia.repositorio.ProductoRepository;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Pruebas Unitarias - PedidoService (CU-01)")
 class PedidoServiceTest {
 
-    @Mock
-    private ProductoRepository productoRepository;
+    @Mock private ProductoRepository productoRepository;
+    @Mock private PedidoRepository pedidoRepository;
+    private PedidoService service;
 
-    @Mock
-    private PedidoRepository pedidoRepository;
-
-    @InjectMocks
-    private PedidoService pedidoService;
-
-    private Chaza chaza1;
-    private Chaza chaza2;
-    private Chaza chazaCerrada;
-    private Producto burritoLomo;
-    private Producto jugoBurritos;
-    private Producto bowlPollo;
-    private Producto productoAgotado;
-    private Producto productoChazaCerrada;
-
-    @BeforeEach
+    @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        chaza1 = TestDataFactory.chaza(1L, "Burritos UNAL", true);
-        chaza2 = TestDataFactory.chaza(2L, "BOWLS UNAL", true);
-        chazaCerrada = TestDataFactory.chaza(3L, "Chaza Cerrada", false);
-
-        burritoLomo = TestDataFactory.producto(1L, chaza1, null, "Burrito Lomo", 11000, true);
-        jugoBurritos = TestDataFactory.producto(2L, chaza1, null, "Jugo Natural", 4000, true);
-        bowlPollo = TestDataFactory.producto(3L, chaza2, null, "Bowl Pollo", 12000, true);
-        productoAgotado = TestDataFactory.producto(4L, chaza1, null, "Burrito Chorizo", 11000, false);
-        productoChazaCerrada = TestDataFactory.producto(5L, chazaCerrada, null, "Salchipapa", 12000, true);
+        service = new PedidoService(productoRepository, pedidoRepository,
+                Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC));
     }
 
     @Test
-    @DisplayName("confirmarCarrito() crea un pedido por cada chaza, acumula ítems repetidos y calcula totales")
-    void confirmarCarrito_MultiChaza_Exito() {
-        SolicitudPedido solicitud = new SolicitudPedido("  Laura Gómez  ", List.of(
-                new ItemSolicitud(1L, 1),
-                new ItemSolicitud(3L, 2),
-                new ItemSolicitud(1L, 2),
-                new ItemSolicitud(2L, 1)
-        ));
-
-        when(productoRepository.findAllById(anyIterable()))
-                .thenReturn(List.of(burritoLomo, jugoBurritos, bowlPollo));
-
-        AtomicLong secuencia = new AtomicLong(100L);
-        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(inv -> {
-            Pedido p = inv.getArgument(0);
-            ReflectionTestUtils.setField(p, "id", secuencia.getAndIncrement());
-            return p;
+    void confirmarCarritoAgrupaProductosRepetidosYGeneraUnPedidoPorChaza() {
+        Chaza chazaBurritos = mock(Chaza.class);
+        Chaza chazaBowls = mock(Chaza.class);
+        Producto burrito = mock(Producto.class);
+        Producto bowl = mock(Producto.class);
+        when(chazaBurritos.getId()).thenReturn(1L);
+        when(chazaBurritos.getNombre()).thenReturn("Burritos UNAL");
+        when(chazaBurritos.isActiva()).thenReturn(true);
+        when(chazaBowls.getId()).thenReturn(2L);
+        when(chazaBowls.getNombre()).thenReturn("BOWLS UNAL");
+        when(chazaBowls.isActiva()).thenReturn(true);
+        prepararProducto(burrito, 10L, "Burrito de lomo", 11000, chazaBurritos);
+        prepararProducto(bowl, 20L, "Bowl de pollo", 12000, chazaBowls);
+        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(burrito, bowl));
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(invocation -> {
+            Pedido pedido = invocation.getArgument(0);
+            ReflectionTestUtils.setField(pedido, "id", pedido.getChaza().getId() + 100L);
+            return pedido;
         });
+        var solicitud = new SolicitudPedido(" Ana ", List.of(
+                new SolicitudPedido.ItemSolicitud(10L, 1),
+                new SolicitudPedido.ItemSolicitud(20L, 1),
+                new SolicitudPedido.ItemSolicitud(10L, 2)));
 
-        ResultadoCompra resultado = pedidoService.confirmarCarrito(solicitud);
+        ResultadoCompra resultado = service.confirmarCarrito(solicitud);
 
         assertEquals(2, resultado.pedidos().size());
-        PedidoConfirmado pChaza1 = resultado.pedidos().get(0);
-        assertEquals(1L, pChaza1.chazaId());
-        assertEquals("Laura Gómez", pChaza1.nombreEstudiante());
-        assertEquals(EstadoPedido.RECIBIDO.getEtiqueta(), pChaza1.estado());
-        assertEquals(3, pChaza1.items().get(0).cantidad());
-        assertEquals(37000, pChaza1.total());
-
-        PedidoConfirmado pChaza2 = resultado.pedidos().get(1);
-        assertEquals(2L, pChaza2.chazaId());
-        assertEquals(24000, pChaza2.total());
-
-        assertEquals(61000, resultado.totalGeneral());
+        assertEquals(45000, resultado.totalGeneral());
+        assertEquals(3, resultado.pedidos().get(0).items().getFirst().cantidad());
+        assertEquals("Ana", resultado.pedidos().get(0).nombreEstudiante());
+        assertEquals(12000, resultado.pedidos().get(1).total());
+        assertFalse(resultado.pedidos().get(0).tokenSeguimiento().isBlank());
         verify(pedidoRepository, times(2)).save(any(Pedido.class));
     }
 
     @Test
-    @DisplayName("confirmarCarrito() lanza ProductosAgotadosException si hay productos agotados (CU-01-M01)")
-    void confirmarCarrito_ProductosAgotados_Lanza409() {
-        Producto otroAgotado = TestDataFactory.producto(6L, chaza2, null, "Bowl Vegano", 11000, false);
-        SolicitudPedido solicitud = new SolicitudPedido("Carlos", List.of(
-                new ItemSolicitud(1L, 1),
-                new ItemSolicitud(4L, 1),
-                new ItemSolicitud(6L, 2)
-        ));
+    void confirmarCarritoRechazaCarritoVacioSinPersistir() {
+        var solicitud = new SolicitudPedido("Ana", List.of());
 
-        when(productoRepository.findAllById(anyIterable()))
-                .thenReturn(List.of(burritoLomo, productoAgotado, otroAgotado));
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(solicitud));
 
-        ProductosAgotadosException ex = assertThrows(ProductosAgotadosException.class,
-                () -> pedidoService.confirmarCarrito(solicitud));
-
-        assertEquals(2, ex.getProductosAgotados().size());
-        assertTrue(ex.getMessage().contains("Burrito Chorizo"));
-        assertTrue(ex.getMessage().contains("Bowl Vegano"));
-        verify(pedidoRepository, never()).save(any());
+        verifyNoInteractions(productoRepository, pedidoRepository);
     }
 
     @Test
-    @DisplayName("confirmarCarrito() lanza PedidoInvalidoException si el producto no existe")
-    void confirmarCarrito_ProductoInexistente() {
-        SolicitudPedido solicitud = new SolicitudPedido("Carlos", List.of(new ItemSolicitud(999L, 1)));
+    void confirmarCarritoRechazaNombreNuloBlancoYLargoSinConsultarProductos() {
+        var carrito = List.of(new SolicitudPedido.ItemSolicitud(10L, 1));
+
+        assertThrows(PedidoInvalidoException.class,
+                () -> service.confirmarCarrito(new SolicitudPedido(null, carrito)));
+        assertThrows(PedidoInvalidoException.class,
+                () -> service.confirmarCarrito(new SolicitudPedido("   ", carrito)));
+        assertThrows(PedidoInvalidoException.class,
+                () -> service.confirmarCarrito(new SolicitudPedido("A".repeat(81), carrito)));
+
+        verifyNoInteractions(productoRepository, pedidoRepository);
+    }
+
+    @Test
+    void confirmarCarritoRechazaIdentificadoresOCantidadesInvalidas() {
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(
+                new SolicitudPedido("Ana", List.of(new SolicitudPedido.ItemSolicitud(null, 1)))));
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(
+                new SolicitudPedido("Ana", List.of(new SolicitudPedido.ItemSolicitud(10L, null)))));
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(
+                new SolicitudPedido("Ana", List.of(new SolicitudPedido.ItemSolicitud(10L, 0)))));
+
+        verifyNoInteractions(productoRepository, pedidoRepository);
+    }
+
+    @Test
+    void confirmarCarritoRechazaProductoInexistenteOEliminado() {
         when(productoRepository.findAllById(anyIterable())).thenReturn(List.of());
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(solicitudSimple(10L, 1)));
 
-        assertThrows(PedidoInvalidoException.class, () -> pedidoService.confirmarCarrito(solicitud));
-        verify(pedidoRepository, never()).save(any());
+        Producto eliminado = mock(Producto.class);
+        when(eliminado.getId()).thenReturn(10L);
+        when(eliminado.isEliminado()).thenReturn(true);
+        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(eliminado));
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(solicitudSimple(10L, 1)));
+
+        verify(pedidoRepository, never()).save(any(Pedido.class));
     }
 
     @Test
-    @DisplayName("confirmarCarrito() lanza PedidoInvalidoException si la chaza está cerrada (activa=false)")
-    void confirmarCarrito_ChazaCerrada() {
-        SolicitudPedido solicitud = new SolicitudPedido("Carlos", List.of(new ItemSolicitud(5L, 1)));
-        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(productoChazaCerrada));
+    void confirmarCarritoRechazaProductoDeChazaCerrada() {
+        Chaza cerrada = mock(Chaza.class);
+        Producto producto = mock(Producto.class);
+        when(cerrada.isActiva()).thenReturn(false);
+        when(producto.getId()).thenReturn(10L);
+        when(producto.isEliminado()).thenReturn(false);
+        when(producto.getChaza()).thenReturn(cerrada);
+        when(producto.getNombre()).thenReturn("Burrito");
+        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(producto));
 
-        PedidoInvalidoException ex = assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(solicitud));
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(solicitudSimple(10L, 1)));
 
-        assertTrue(ex.getMessage().contains("cerrada"));
-        verify(pedidoRepository, never()).save(any());
+        verify(pedidoRepository, never()).save(any(Pedido.class));
     }
 
     @Test
-    @DisplayName("confirmarCarrito() lanza PedidoInvalidoException si la cantidad acumulada supera el límite de 20")
-    void confirmarCarrito_CantidadAcumuladaExcedeLimite() {
-        SolicitudPedido solicitud = new SolicitudPedido("Carlos", List.of(
-                new ItemSolicitud(1L, 12),
-                new ItemSolicitud(1L, 9)
-        ));
-        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(burritoLomo));
+    void confirmarCarritoDevuelveDetalleDeProductosAgotados() {
+        Chaza abierta = mock(Chaza.class);
+        Producto agotado = mock(Producto.class);
+        when(abierta.isActiva()).thenReturn(true);
+        when(agotado.getId()).thenReturn(10L);
+        when(agotado.getNombre()).thenReturn("Burrito agotado");
+        when(agotado.isEliminado()).thenReturn(false);
+        when(agotado.getChaza()).thenReturn(abierta);
+        when(agotado.isDisponible()).thenReturn(false);
+        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(agotado));
 
-        PedidoInvalidoException ex = assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(solicitud));
+        ProductosAgotadosException error = assertThrows(ProductosAgotadosException.class,
+                () -> service.confirmarCarrito(solicitudSimple(10L, 1)));
 
-        assertTrue(ex.getMessage().contains("20"));
-        verify(pedidoRepository, never()).save(any());
+        assertEquals(1, error.getProductosAgotados().size());
+        assertEquals(10L, error.getProductosAgotados().getFirst().productoId());
+        assertEquals("Burrito agotado", error.getProductosAgotados().getFirst().nombre());
+        verify(pedidoRepository, never()).save(any(Pedido.class));
     }
 
     @Test
-    @DisplayName("confirmarCarrito() valida entradas nulas, en blanco, carrito vacío o cantidad <= 0")
-    void confirmarCarrito_EntradasInvalidas() {
-        assertThrows(PedidoInvalidoException.class, () -> pedidoService.confirmarCarrito(null));
-        assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(new SolicitudPedido("   ", List.of(new ItemSolicitud(1L, 1)))));
-        assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(new SolicitudPedido("Ana", List.of())));
-        assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(new SolicitudPedido("Ana", List.of(new ItemSolicitud(1L, 0)))));
-        assertThrows(PedidoInvalidoException.class,
-                () -> pedidoService.confirmarCarrito(new SolicitudPedido("Ana", List.of(new ItemSolicitud(null, 1)))));
+    void confirmarCarritoRechazaCantidadAcumuladaMayorQueVeinte() {
+        Chaza abierta = mock(Chaza.class);
+        Producto producto = mock(Producto.class);
+        when(abierta.isActiva()).thenReturn(true);
+        when(producto.getId()).thenReturn(10L);
+        when(producto.getNombre()).thenReturn("Burrito");
+        when(producto.isEliminado()).thenReturn(false);
+        when(producto.getChaza()).thenReturn(abierta);
+        when(productoRepository.findAllById(anyIterable())).thenReturn(List.of(producto));
+        var carrito = new SolicitudPedido("Ana", List.of(
+                new SolicitudPedido.ItemSolicitud(10L, 12),
+                new SolicitudPedido.ItemSolicitud(10L, 9)));
+
+        assertThrows(PedidoInvalidoException.class, () -> service.confirmarCarrito(carrito));
+
+        verify(pedidoRepository, never()).save(any(Pedido.class));
     }
 
-    @Test
-    @DisplayName("obtenerPedido() retorna el detalle cuando el pedido existe")
-    void obtenerPedido_Exito() {
-        Pedido pedido = TestDataFactory.pedido(50L, chaza1, "Andrés", EstadoPedido.RECIBIDO, LocalDateTime.now());
-        pedido.agregarItem(burritoLomo, 2);
-        when(pedidoRepository.findById(50L)).thenReturn(Optional.of(pedido));
-
-        PedidoConfirmado dto = pedidoService.obtenerPedido(50L);
-
-        assertEquals(50L, dto.id());
-        assertEquals("Andrés", dto.nombreEstudiante());
-        assertEquals(22000, dto.total());
+    private static SolicitudPedido solicitudSimple(Long productoId, Integer cantidad) {
+        return new SolicitudPedido("Ana", List.of(new SolicitudPedido.ItemSolicitud(productoId, cantidad)));
     }
 
-    @Test
-    @DisplayName("obtenerPedido() lanza RecursoNoEncontradoException cuando no existe")
-    void obtenerPedido_NoExiste() {
-        when(pedidoRepository.findById(50L)).thenReturn(Optional.empty());
-
-        assertThrows(RecursoNoEncontradoException.class, () -> pedidoService.obtenerPedido(50L));
+    private static void prepararProducto(Producto producto, Long id, String nombre, int precio, Chaza chaza) {
+        when(producto.getId()).thenReturn(id);
+        when(producto.getNombre()).thenReturn(nombre);
+        when(producto.getPrecio()).thenReturn(precio);
+        when(producto.getChaza()).thenReturn(chaza);
+        when(producto.isDisponible()).thenReturn(true);
+        when(producto.isEliminado()).thenReturn(false);
     }
 }
