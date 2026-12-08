@@ -10,6 +10,23 @@
 </head>
 
 <body>
+<header th:fragment="barra-titulo" class="barra-titulo">
+    <div class="marca">
+        <img th:src="@{/img/unal_logo.png}" alt="Escudo de la Universidad Nacional de Colombia">
+        <span class="marca-nombre">ChazApp</span>
+    </div>
+    <span class="marca-sub">Pedidos en las chazas · Universidad Nacional de Colombia</span>
+    <nav class="modos" id="selector-modo" hidden>
+        <button type="button" class="modo activo" data-modo="comprador">Modo comprador</button>
+        <button type="button" class="modo" data-modo="vendedor">Modo vendedor</button>
+    </nav>
+</header>
+
+<footer th:fragment="barra-estado" class="barra-estado">
+    <span id="estado-refresco">ChazApp</span>
+    <span id="estado-intervalo"></span>
+</footer>
+
 <span th:fragment="vacio"></span>
 </body>
 </html>

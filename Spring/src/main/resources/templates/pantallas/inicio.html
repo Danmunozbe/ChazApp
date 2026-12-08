@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="seccion-inicio" id="pantalla-inicio" class="bienvenida">
+    <h1 class="titulo-pagina">¿Cómo quieres entrar?</h1>
+    <p class="subtitulo">Elige tu rol para usar ChazApp.</p>
+    <div class="tarjetas-modo">
+        <button type="button" class="ventana tarjeta-modo" data-modo="comprador">
+            <div class="tarjeta-modo-icono">🛒</div>
+            <div class="tarjeta-modo-titulo">Modo comprador</div>
+            <div class="texto-sec">Explora menús, mezcla productos de varias chazas y sigue tus pedidos.</div>
+        </button>
+        <button type="button" class="ventana tarjeta-modo" data-modo="vendedor">
+            <div class="tarjeta-modo-icono">🏪</div>
+            <div class="tarjeta-modo-titulo">Modo vendedor</div>
+            <div class="texto-sec">Inicia sesión para administrar únicamente tu chaza.</div>
+        </button>
+    </div>
+</section>
+</body>
+</html>

@@ -68,10 +68,17 @@
     $('estado-intervalo').textContent = 'Actualización cada ' + (INTERVALO / 1000) + ' s';
 
     // ==================== COMPRADOR ====================
-    const comprador = { productos: new Map(), carrito: [], enviando: false };
+    const comprador = {
+        productos: new Map(),
+        carrito: [],
+        enviando: false,
+        datosChazas: [],          // Guarda [{ chaza, menu }, ...]
+        chazaSeleccionadaId: null // null = viendo catálogo; número/id = viendo menú de esa chaza
+    };
     const CLAVE_SEGUIMIENTOS = 'chazapp-seguimientos';
 
     async function entrarComprador() {
+        comprador.chazaSeleccionadaId = null; // <-- Agregar esta línea
         const cierre = await salirDelModoVendedor();
         if (modo !== 'comprador') return;
         await Promise.all([cargarMenusComprador(), cargarSeguimientos()]);
@@ -94,14 +101,85 @@
         }
     }
 
+    function dibujarVistaComprador() {
+    const viendoDetalle = comprador.chazaSeleccionadaId !== null;
+    $('vista-catalogo-chazas').hidden = viendoDetalle;
+    $('vista-detalle-chaza').hidden = !viendoDetalle;
+
+    if (!viendoDetalle) {
+        const cont = $('chazas-comprador');
+        cont.replaceChildren();
+        comprador.datosChazas.forEach(({ chaza }) => {
+            cont.append(construirTarjetaCatalogo(chaza));
+        });
+    } else {
+        const encontrada = comprador.datosChazas.find((d) => d.chaza.id === comprador.chazaSeleccionadaId);
+        if (encontrada) {
+            const contDetalle = $('detalle-chaza-contenedor');
+            contDetalle.replaceChildren(construirChaza(encontrada.chaza, encontrada.menu));
+        } else {
+            // Si la chaza desapareció, volvemos al catálogo
+            comprador.chazaSeleccionadaId = null;
+            dibujarVistaComprador();
+        }
+    }
+}
+
+    function construirTarjetaCatalogo(chaza) {
+        const tarjeta = document.createElement('article');
+        tarjeta.className = 'ventana chaza-tarjeta-visual';
+        tarjeta.setAttribute('role', 'button');
+        tarjeta.tabIndex = 0;
+
+        const abrir = () => {
+            comprador.chazaSeleccionadaId = chaza.id;
+            dibujarVistaComprador();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        tarjeta.addEventListener('click', abrir);
+        tarjeta.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); }
+        });
+
+        // Imagen de la chaza (o respaldo si aún no tiene foto subida)
+        const imgUrl = chaza.imagenUrl || '/img/unal_logo.png';
+        const img = imagen(imgUrl, chaza.nombre, 'chaza-tarjeta-imagen');
+
+        const cuerpo = document.createElement('div');
+        cuerpo.className = 'chaza-tarjeta-info';
+        cuerpo.append(
+            texto('h2', chaza.nombre, 'chaza-tarjeta-titulo'),
+            texto('p', chaza.ubicacion || 'Campus UNAL', 'chaza-ubicacion'),
+            texto('span', 'Ver menú →', 'chaza-tarjeta-cta')
+        );
+
+        tarjeta.append(img, cuerpo);
+        return tarjeta;
+    }
+
     async function cargarMenusComprador() {
         const chazas = await api('/api/chazas');
         const menus = await Promise.all(chazas.map((c) => api('/api/chazas/' + c.id + '/menu')));
-        comprador.productos.clear();
-        const cont = $('chazas-comprador');
-        cont.replaceChildren();
-        chazas.forEach((chaza, i) => cont.append(construirChaza(chaza, menus[i])));
 
+        comprador.productos.clear();
+        comprador.datosChazas = chazas.map((chaza, i) => {
+            const menu = menus[i];
+            // Registramos todos los productos en el Map global para validar el carrito
+            for (const categoria of menu.categorias) {
+                for (const p of categoria.productos) {
+                    comprador.productos.set(p.id, {
+                        id: p.id, nombre: p.nombre, precio: p.precio, disponible: p.disponible,
+                        chazaId: chaza.id, chazaNombre: chaza.nombre, retirado: false
+                    });
+                }
+            }
+            return { chaza, menu };
+        });
+
+        dibujarVistaComprador();
+
+        // Validación de carrito intacta
         for (const item of comprador.carrito) {
             const actual = comprador.productos.get(item.id);
             if (actual) Object.assign(item, actual, { cantidad: item.cantidad, retirado: false });
@@ -680,6 +758,9 @@
 
     document.querySelectorAll('[data-modo]').forEach((el) => el.addEventListener('click', () => cambiarModo(el.dataset.modo)));
     $('confirmar-compra').addEventListener('click', confirmarCompra);
+    $('volver-catalogo').addEventListener('click', () => {
+    comprador.chazaSeleccionadaId = null;
+    dibujarVistaComprador();});
     $('form-login').addEventListener('submit', iniciarSesion);
     $('cerrar-sesion').addEventListener('click', cerrarSesion);
     $('agregar-categoria').addEventListener('click', () => abrirCategoria(null));

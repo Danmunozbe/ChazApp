@@ -23,6 +23,6 @@ public class PaginaController {
     @GetMapping("/")
     public String inicio(Model model) {
         model.addAttribute("intervaloRefresco", intervaloRefrescoMs);
-        return "app";
+        return "index";
     }
 }
