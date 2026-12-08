@@ -379,3 +379,62 @@ a { color: var(--foco); }
 @container lista-productos (max-width: 560px) {
     .producto-admin .acciones-producto { flex-basis: 100%; justify-content: flex-start; }
 }
+
+/* ---------- Catálogo visual de chazas (grid de tarjetas) ---------- */
+.chazas-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.chaza-tarjeta-visual {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.chaza-tarjeta-visual:hover,
+.chaza-tarjeta-visual:focus-visible {
+    border-color: var(--foco);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+    outline: none;
+}
+
+.chaza-tarjeta-imagen {
+    display: block;
+    width: 100%;
+    height: 145px;
+    object-fit: cover;
+    background: var(--barra);
+    border-bottom: 1px solid var(--borde);
+}
+
+.chaza-tarjeta-info {
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 4px;
+}
+
+.chaza-tarjeta-titulo {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--texto);
+}
+
+.chaza-tarjeta-cta {
+    margin-top: auto;
+    padding-top: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--acento);
+}
+
+.chaza-tarjeta-visual:hover .chaza-tarjeta-cta {
+    color: var(--acento-hover);
+    text-decoration: underline;
+}
