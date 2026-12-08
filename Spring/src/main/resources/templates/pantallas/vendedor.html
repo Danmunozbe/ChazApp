@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="seccion-vendedor" id="pantalla-vendedor" hidden>
+    <section id="login-vendedor" class="ventana login-panel">
+        <div class="ventana-titulo">Acceso del vendedor</div>
+        <form id="form-login" class="ventana-cuerpo">
+            <label for="login-usuario" class="etiqueta">Usuario de la chaza</label>
+            <input id="login-usuario" class="campo" maxlength="80" autocomplete="username" required>
+            <label for="login-password" class="etiqueta">Contraseña</label>
+            <input id="login-password" type="password" class="campo" maxlength="100"
+                   autocomplete="current-password" required>
+            <div id="mensaje-login" class="mensaje" role="alert" hidden></div>
+            <div id="contador-bloqueo" class="contador-bloqueo" hidden></div>
+            <button id="boton-login" class="boton boton-primario ancho" type="submit">Entrar</button>
+        </form>
+    </section>
+
+    <div id="panel-vendedor" hidden>
+        <div class="cabecera-panel-vendedor">
+            <div>
+                <h1 class="titulo-pagina">Administración de <span id="nombre-chaza-vendedor"></span></h1>
+                <p class="subtitulo">Sesión: <span id="usuario-vendedor"></span></p>
+            </div>
+            <button id="cerrar-sesion" class="boton" type="button">Cerrar sesión</button>
+        </div>
+
+        <div id="mensaje-vendedor" class="mensaje" role="alert" hidden></div>
+        <div class="dos-columnas vendedor">
+            <section class="ventana">
+                <div class="ventana-titulo">Menú e inventario</div>
+                <div class="ventana-cuerpo">
+                    <div class="acciones acciones-arriba">
+                        <button id="agregar-categoria" class="boton" type="button">Agregar categoría</button>
+                        <button id="agregar-producto" class="boton boton-primario" type="button">Agregar producto</button>
+                    </div>
+
+                    <form id="form-categoria" class="editor-menu" hidden>
+                        <input id="categoria-id" type="hidden">
+                        <label for="categoria-nombre" class="etiqueta">Nombre de la categoría</label>
+                        <input id="categoria-nombre" class="campo" maxlength="100" required>
+                        <div class="acciones">
+                            <button type="button" class="boton cancelar-editor">Cancelar</button>
+                            <button type="submit" class="boton boton-primario">Guardar categoría</button>
+                        </div>
+                    </form>
+
+                    <form id="form-producto" class="editor-menu" hidden>
+                        <input id="producto-id" type="hidden">
+                        <label for="producto-nombre" class="etiqueta">Nombre</label>
+                        <input id="producto-nombre" class="campo" maxlength="100" required>
+                        <label for="producto-descripcion" class="etiqueta">Descripción</label>
+                        <textarea id="producto-descripcion" class="campo" maxlength="500" rows="3"></textarea>
+                        <div class="form-dos-columnas">
+                            <div>
+                                <label for="producto-precio" class="etiqueta">Precio</label>
+                                <input id="producto-precio" type="number" class="campo" min="0" max="1000000" required>
+                            </div>
+                            <div>
+                                <label for="producto-categoria" class="etiqueta">Categoría</label>
+                                <select id="producto-categoria" class="campo" required></select>
+                            </div>
+                        </div>
+                        <label for="producto-imagen" class="etiqueta">Imagen (JPG, PNG o WebP; máx. 2 MB)</label>
+                        <input id="producto-imagen" type="file" class="campo" accept="image/jpeg,image/png,image/webp">
+                        <p class="nota">Los cambios solo se publican cuando presionas Guardar.</p>
+                        <div class="acciones">
+                            <button type="button" class="boton cancelar-editor">Cancelar</button>
+                            <button type="submit" class="boton boton-primario">Guardar producto</button>
+                        </div>
+                    </form>
+                    <div id="inventario-vendedor"></div>
+                </div>
+            </section>
+
+            <section class="ventana">
+                <div class="ventana-titulo">Cola y entregas</div>
+                <div class="ventana-cuerpo">
+                    <h2 class="sub-seccion">Validar PIN de entrega</h2>
+                    <form id="form-pin" class="form-pin">
+                        <input id="pin-entrega" class="campo pin-campo" inputmode="numeric" pattern="[0-9]{4}"
+                               maxlength="4" placeholder="0000" required>
+                        <button class="boton boton-primario" type="submit">Validar</button>
+                    </form>
+                    <div id="pedido-pin-validado" class="pedido-validado" hidden></div>
+
+                    <h2 class="sub-seccion">Pendientes</h2>
+                    <p id="cola-vacia" class="texto-sec">No hay pedidos pendientes.</p>
+                    <ol id="cola-pendientes" class="cola"></ol>
+
+                    <h2 class="sub-seccion">Listos para recoger</h2>
+                    <p id="listos-vacio" class="texto-sec">Todavía no hay pedidos listos.</p>
+                    <ul id="cola-listos" class="cola listos"></ul>
+                </div>
+            </section>
+        </div>
+    </div>
+</section>
+</body>
+</html>

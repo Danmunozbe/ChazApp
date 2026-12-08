@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="seccion-comprador" id="pantalla-comprador" hidden>
+    <div class="dos-columnas">
+        <div>
+            <!-- SUB-VISTA 1: Cuadrícula de chazas -->
+            <div id="vista-catalogo-chazas">
+                <h1 class="titulo-pagina">¿Qué se te antoja?</h1>
+                <p class="subtitulo">Selecciona una chaza para ver su menú. Puedes mezclar productos de varias en tu carrito.</p>
+                <div id="chazas-comprador" class="chazas-grid" aria-live="polite"></div>
+            </div>
+
+            <!-- SUB-VISTA 2: Menú de la chaza seleccionada -->
+            <div id="vista-detalle-chaza" hidden>
+                <button type="button" id="volver-catalogo" class="boton" style="margin-bottom: 1rem;">
+                    ← Volver a todas las chazas
+                </button>
+                <div id="detalle-chaza-contenedor"></div>
+            </div>
+        </div>
+
+        <aside class="ventana carrito">
+            <div class="ventana-titulo">Tu carrito</div>
+            <div class="ventana-cuerpo">
+                <p id="carrito-vacio" class="texto-sec">Aún no has agregado productos.</p>
+                <div id="carrito-grupos"></div>
+                <div class="carrito-total"><span>Total</span><strong id="carrito-total">$ 0</strong></div>
+                <div id="mensaje-carrito" class="mensaje" role="alert" hidden></div>
+                <label for="nombre-estudiante" class="etiqueta">Tu nombre</label>
+                <input id="nombre-estudiante" type="text" class="campo" maxlength="80" autocomplete="name"
+                       placeholder="Con este nombre reclamas el pedido">
+                <button id="confirmar-compra" type="button" class="boton boton-primario ancho" disabled>
+                    Confirmar pedido</button>
+                <p class="nota">Cada chaza recibe su pedido; el PIN aparece cuando esté listo.</p>
+                <div id="compra-confirmada" class="confirmacion" hidden></div>
+            </div>
+        </aside>
+    </div>
+
+    <section class="ventana mis-pedidos-panel">
+        <div class="ventana-titulo">Mis pedidos</div>
+        <div class="ventana-cuerpo">
+            <p id="sin-seguimientos" class="texto-sec">Tus pedidos confirmados aparecerán aquí.</p>
+            <div id="mis-pedidos" class="seguimientos"></div>
+        </div>
+    </section>
+</section>
+</body>
+</html>
