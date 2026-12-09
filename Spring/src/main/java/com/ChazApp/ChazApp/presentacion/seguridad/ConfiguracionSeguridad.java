@@ -60,8 +60,9 @@ public class ConfiguracionSeguridad {
                     .requestMatchers("/", "/error", "/css/**", "/js/**", "/img/**", "/uploads/**",
                             "/h2-console/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/chazas/**", "/api/pedidos/seguimiento/**",
-                            "/api/auth/**").permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/compras", "/api/auth/**").permitAll()
+                            "/api/auth/**", "/api/comprador/sesion").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/compras", "/api/auth/**",
+                            "/api/comprador/**").permitAll()
                     .requestMatchers("/api/vendedor/**").hasRole("VENDEDOR")
                     .anyRequest().denyAll())
             .formLogin(form -> form.disable())

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="seccion-comprador-auth" id="pantalla-comprador-auth" hidden>
+    <div class="auth-comprador">
+
+        <!-- Tarjeta de bienvenida / acceso -->
+        <div class="ventana auth-tarjeta">
+            <div class="ventana-titulo">Bienvenido a ChazApp</div>
+            <div class="ventana-cuerpo">
+                <p class="subtitulo">Inicia sesión para explorar los menús y hacer tus pedidos.</p>
+
+                <!-- Pestañas iniciar sesión / registrarse -->
+                <div class="pestanas auth-pestanas" role="tablist">
+                    <button type="button" class="pestana activa" id="tab-login" data-auth-tab="login" role="tab">
+                        Iniciar sesión
+                    </button>
+                    <button type="button" class="pestana" id="tab-registro" data-auth-tab="registro" role="tab">
+                        Registrarme
+                    </button>
+                </div>
+
+                <!-- Formulario: iniciar sesión -->
+                <form id="form-comprador-login" class="auth-form" autocomplete="on" novalidate>
+                    <div id="mensaje-login-comprador" class="mensaje" role="alert" hidden></div>
+                    <label for="comprador-login-correo" class="etiqueta">Correo institucional</label>
+                    <input id="comprador-login-correo" name="correo" type="email" class="campo"
+                           autocomplete="email" placeholder="tucorreo@unal.edu.co"
+                           pattern="(?i).+@unal\.edu\.co"
+                           title="Debe ser un correo @unal.edu.co">
+
+                    <label for="comprador-login-password" class="etiqueta">Contraseña</label>
+                    <input id="comprador-login-password" name="password" type="password" class="campo"
+                           autocomplete="current-password" placeholder="Tu contraseña">
+
+                    <button type="submit" class="boton boton-primario ancho">Entrar</button>
+                    <p class="auth-enlace-linea">
+                        <button type="button" id="ir-recuperacion" class="enlace-boton">¿Olvidaste tu contraseña?</button>
+                    </p>
+                </form>
+
+                <!-- Recuperación de contraseña en 3 pasos: 1) correo -> PIN, 2) PIN, 3) nueva contraseña -->
+                <div id="bloque-recuperacion" class="auth-registro" hidden>
+                    <div id="mensaje-recuperacion" class="mensaje" role="alert" hidden></div>
+
+                    <!-- Paso 1: correo de la cuenta -->
+                    <form id="form-rec-correo" class="auth-form" autocomplete="on" novalidate>
+                        <p class="auth-paso">Recuperar contraseña · Paso 1 de 3</p>
+                        <label for="comprador-rec-correo" class="etiqueta">Correo institucional</label>
+                        <input id="comprador-rec-correo" name="correo" type="email" class="campo"
+                               autocomplete="email" placeholder="tucorreo@unal.edu.co"
+                               pattern="(?i).+@unal\.edu\.co" title="Debe ser un correo @unal.edu.co">
+                        <button type="submit" id="btn-rec-enviar-codigo" class="boton boton-primario ancho">
+                            Enviarme un código</button>
+                        <button type="button" id="rec-volver-login" class="boton boton-secundario-pequeno">
+                            Volver a iniciar sesión</button>
+                    </form>
+
+                    <!-- Paso 2: PIN recibido -->
+                    <form id="form-rec-pin" class="auth-form" autocomplete="off" novalidate hidden>
+                        <p class="auth-paso">Recuperar contraseña · Paso 2 de 3</p>
+                        <p class="texto-sec">Enviamos un código a <strong id="rec-correo-eco"></strong>.</p>
+                        <label for="comprador-rec-pin" class="etiqueta">Código de verificación</label>
+                        <input id="comprador-rec-pin" name="pin" type="text" inputmode="numeric"
+                               maxlength="6" class="campo pin-campo" placeholder="000000">
+                        <button type="submit" class="boton boton-primario ancho">Verificar código</button>
+                        <button type="button" id="btn-rec-reenviar" class="boton ancho">Reenviar código</button>
+                    </form>
+
+                    <!-- Paso 3: nueva contraseña -->
+                    <form id="form-rec-password" class="auth-form" autocomplete="on" novalidate hidden>
+                        <p class="auth-paso">Recuperar contraseña · Paso 3 de 3</p>
+                        <label for="comprador-rec-password" class="etiqueta">Nueva contraseña</label>
+                        <input id="comprador-rec-password" name="password" type="password" class="campo"
+                               autocomplete="new-password" placeholder="Crea una contraseña (mínimo 6)">
+                        <button type="submit" class="boton boton-primario ancho">Cambiar contraseña</button>
+                    </form>
+                </div>
+
+                <!-- Registro en 3 pasos: 1) correo -> PIN, 2) verificar PIN, 3) perfil -->
+                <div id="bloque-registro" class="auth-registro" hidden>
+
+                    <!-- Mensajes del registro -->
+                    <div id="mensaje-registro" class="mensaje" role="alert" hidden></div>
+
+                    <!-- Paso 1: pedir el correo y enviar el código -->
+                    <form id="form-reg-correo" class="auth-form" autocomplete="on" novalidate>
+                        <p class="auth-paso">Paso 1 de 3 · Verifica tu correo</p>
+                        <label for="comprador-reg-correo" class="etiqueta">Correo institucional</label>
+                        <input id="comprador-reg-correo" name="correo" type="email" class="campo"
+                               autocomplete="email" placeholder="tucorreo@unal.edu.co"
+                               pattern="(?i).+@unal\.edu\.co"
+                               title="Debe ser un correo @unal.edu.co">
+                        <button type="submit" id="btn-enviar-codigo" class="boton boton-primario ancho">
+                            Enviarme un código</button>
+                        <p class="nota">Solo correos institucionales @unal.edu.co. Te enviaremos un código de 6 dígitos.</p>
+                    </form>
+
+                    <!-- Paso 2: escribir el PIN recibido -->
+                    <form id="form-reg-pin" class="auth-form" autocomplete="off" novalidate hidden>
+                        <p class="auth-paso">Paso 2 de 3 · Ingresa el código</p>
+                        <p class="texto-sec">Enviamos un código a <strong id="reg-correo-eco"></strong>.</p>
+                        <label for="comprador-reg-pin" class="etiqueta">Código de verificación</label>
+                        <input id="comprador-reg-pin" name="pin" type="text" inputmode="numeric"
+                               maxlength="6" class="campo pin-campo" placeholder="000000">
+                        <button type="submit" class="boton boton-primario ancho">Verificar código</button>
+                        <button type="button" id="btn-reenviar-codigo" class="boton ancho">Reenviar código</button>
+                        <button type="button" id="btn-cambiar-correo" class="boton boton-secundario-pequeno">
+                            Usar otro correo</button>
+                    </form>
+
+                    <!-- Paso 3: completar el perfil y crear la contraseña -->
+                    <form id="form-reg-perfil" class="auth-form" autocomplete="on" novalidate hidden>
+                        <p class="auth-paso">Paso 3 de 3 · Completa tu perfil</p>
+                        <label for="comprador-reg-nombre" class="etiqueta">Nombre completo</label>
+                        <input id="comprador-reg-nombre" name="nombre" type="text" class="campo"
+                               autocomplete="name" placeholder="Tu nombre completo">
+
+                        <label for="comprador-reg-telefono" class="etiqueta">Número de contacto</label>
+                        <input id="comprador-reg-telefono" name="telefono" type="tel" class="campo"
+                               autocomplete="tel" placeholder="(+57) 300 000 0000">
+
+                        <label for="comprador-reg-carrera" class="etiqueta">Carrera</label>
+                        <input id="comprador-reg-carrera" name="carrera" type="text" class="campo"
+                               placeholder="Ej. Ingeniería de Sistemas">
+
+                        <label for="comprador-reg-password" class="etiqueta">Contraseña</label>
+                        <input id="comprador-reg-password" name="password" type="password" class="campo"
+                               autocomplete="new-password" placeholder="Crea una contraseña (mínimo 6)">
+
+                        <button type="submit" class="boton boton-primario ancho">Crear cuenta</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sección: ¿Deseas agregar una chaza? -->
+        <div class="ventana auth-tarjeta auth-chaza">
+            <div class="ventana-cuerpo auth-chaza-cuerpo">
+                <div class="auth-chaza-icono">🏪</div>
+                <h2 class="auth-chaza-titulo">¿Deseas agregar una chaza?</h2>
+                <p class="texto-sec">Si tienes un negocio en el campus y quieres venderlo en ChazApp, escríbenos.</p>
+                <button type="button" id="ver-contacto-chaza" class="boton">Ver datos de contacto</button>
+
+                <!-- Panel de contacto (oculto hasta pulsar el botón) -->
+                <div id="contacto-chaza" class="contacto-chaza" hidden>
+                    <h3 class="contacto-chaza-titulo">Contacto para unir tu chaza a ChazApp</h3>
+                    <dl class="contacto-datos">
+                        <dt>Coordinación</dt>
+                        <dd>ChazApp · Universidad Nacional de Colombia</dd>
+
+                        <dt>Responsable</dt>
+                        <dd>Santiago Leonardo Delgado Mejía</dd>
+
+                        <dt>Ubicación</dt>
+                        <dd>Carrera 67 # 119 - 13, Bogotá – Tel Aviv (al lado del muro de los lamentos)</dd>
+
+                        <dt>Horario</dt>
+                        <dd>Lunes a viernes, 9:00 a.m. – 4:00 p.m.</dd>
+                    </dl>
+
+                    <p class="texto-sec">Para solicitar tu ingreso, diligencia el siguiente formulario:</p>
+                    <!-- TODO: reemplazar "#" por el enlace real del Google Forms cuando se reciba. -->
+                    <a id="formulario-chaza-enlace" class="boton boton-primario ancho" href="#"
+                       target="_blank" rel="noopener">Abrir formulario de solicitud</a>
+
+                    <button type="button" id="ocultar-contacto-chaza" class="boton boton-secundario-pequeno">
+                        Ocultar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</section>
+</body>
+</html>

@@ -6,8 +6,16 @@
         <div>
             <!-- SUB-VISTA 1: Cuadrícula de chazas -->
             <div id="vista-catalogo-chazas">
-                <h1 class="titulo-pagina">¿Qué se te antoja?</h1>
-                <p class="subtitulo">Selecciona una chaza para ver su menú. Puedes mezclar productos de varias en tu carrito.</p>
+                <div class="cabecera-comprador">
+                    <div>
+                        <h1 class="titulo-pagina">¿Qué se te antoja?</h1>
+                        <p class="subtitulo">Selecciona una chaza para ver su menú. Puedes mezclar productos de varias en tu carrito.</p>
+                    </div>
+                    <div class="cabecera-comprador-sesion">
+                        <span id="comprador-sesion-nombre" class="texto-sec"></span>
+                        <button type="button" id="cerrar-sesion-comprador" class="boton">Cerrar sesión</button>
+                    </div>
+                </div>
                 <div id="chazas-comprador" class="chazas-grid" aria-live="polite"></div>
             </div>
 
