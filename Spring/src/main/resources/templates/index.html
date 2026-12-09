@@ -7,12 +7,47 @@
 
 <main class="contenido con-barra-estado">
     <section th:replace="~{pantallas/inicio :: seccion-inicio}"></section>
+    <section th:replace="~{pantallas/comprador-auth :: seccion-comprador-auth}"></section>
     <section th:replace="~{pantallas/comprador :: seccion-comprador}"></section>
     <section th:replace="~{pantallas/vendedor :: seccion-vendedor}"></section>
 </main>
 
 <div id="imagen-bloqueo-overlay" class="imagen-bloqueo-overlay" hidden>
     <img th:src="@{/img/login-bloqueo.svg}" alt="Consejo durante la espera">
+</div>
+
+<!-- Botón flotante: disponible en cualquier pantalla (inicio, comprador, vendedor) -->
+<button type="button" id="fab-agregar-chaza" class="fab-agregar-chaza" title="Solicita unir tu chaza a ChazApp">
+    🏪 Agregar chaza
+</button>
+
+<!-- Modal reutilizable con el contacto y el formulario de solicitud -->
+<div id="modal-agregar-chaza" class="modal-overlay" hidden>
+    <div class="modal-ventana ventana" role="dialog" aria-modal="true" aria-labelledby="modal-chaza-titulo">
+        <div class="ventana-titulo modal-cabecera">
+            <span id="modal-chaza-titulo">¿Tienes una chaza? ¡Solicita unirte!</span>
+            <button type="button" id="cerrar-modal-chaza" class="modal-cerrar" aria-label="Cerrar">×</button>
+        </div>
+        <div class="ventana-cuerpo">
+            <p class="texto-sec">Si tienes un negocio en el campus y quieres venderlo en ChazApp, escríbenos o diligencia el formulario.</p>
+            <dl class="contacto-datos">
+                <dt>Coordinación</dt>
+                <dd>ChazApp · Universidad Nacional de Colombia</dd>
+
+                <dt>Responsable</dt>
+                <dd>Santiago Leonardo Delgado Mejía</dd>
+
+                <dt>Ubicación</dt>
+                <dd>Carrera 67 # 119 - 13, Bogotá – Tel Aviv (al lado del muro de los lamentos)</dd>
+
+                <dt>Horario</dt>
+                <dd>Lunes a viernes, 9:00 a.m. – 4:00 p.m.</dd>
+            </dl>
+            <a class="boton boton-primario ancho"
+               href="https://docs.google.com/forms/d/e/1FAIpQLSdcjfmNoCJ-kdEvM_DY1BSoRQXQXneHq3MYFTwvTFDDag0M3w/viewform"
+               target="_blank" rel="noopener">Abrir formulario de solicitud</a>
+        </div>
+    </div>
 </div>
 
 <footer th:replace="~{fragmentos :: barra-estado}"></footer>

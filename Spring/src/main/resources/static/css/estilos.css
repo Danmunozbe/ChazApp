@@ -438,3 +438,168 @@ a { color: var(--foco); }
     color: var(--acento-hover);
     text-decoration: underline;
 }
+
+/* ============================================================
+   Acceso del comprador: pantalla de bienvenida / login / registro
+   y panel de contacto "¿Deseas agregar una chaza?"
+   ============================================================ */
+.auth-comprador {
+    display: grid;
+    grid-template-columns: minmax(0, 430px) minmax(0, 360px);
+    gap: 20px;
+    justify-content: center;
+    align-items: start;
+    padding-top: 24px;
+}
+
+.auth-tarjeta { width: 100%; }
+
+.auth-pestanas { padding: 8px 0 0; background: transparent; margin-bottom: 12px; }
+
+.auth-form { display: block; }
+.auth-form[hidden] { display: none; }
+
+/* Separa el botón principal del último campo */
+.auth-form .boton.ancho { margin-top: 16px; }
+.auth-form .boton.ancho + .boton.ancho { margin-top: 8px; }
+
+.auth-registro[hidden] { display: none; }
+.auth-paso {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    color: var(--acento);
+    margin: 0 0 8px;
+}
+/* El campo del PIN en el registro ocupa todo el ancho (a diferencia del PIN del vendedor) */
+.auth-form .pin-campo { max-width: none; }
+
+/* ---------- Tarjeta "¿Deseas agregar una chaza?" ---------- */
+.auth-chaza-cuerpo { text-align: center; }
+.auth-chaza-icono { font-size: 40px; line-height: 1; }
+.auth-chaza-titulo { font-size: 17px; font-weight: 600; margin: 8px 0 6px; }
+
+.contacto-chaza {
+    margin-top: 14px;
+    padding: 12px 14px;
+    text-align: left;
+    background: var(--barra);
+    border: 1px solid var(--borde);
+    border-radius: 4px;
+}
+.contacto-chaza[hidden] { display: none; }
+.contacto-chaza-titulo {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--acento);
+    margin: 0 0 10px;
+}
+.contacto-datos {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 5px 12px;
+    margin: 0 0 12px;
+    font-size: 13px;
+}
+.contacto-datos dt { color: var(--texto-sec); }
+.contacto-datos dd { margin: 0; overflow-wrap: break-word; }
+
+@media (max-width: 860px) {
+    .auth-comprador { grid-template-columns: 1fr; max-width: 430px; margin: 0 auto; }
+    .contacto-datos { grid-template-columns: 1fr; gap: 1px 0; }
+    .contacto-datos dt { margin-top: 6px; }
+}
+
+/* Cabecera del catálogo del comprador con el botón de cerrar sesión */
+.cabecera-comprador {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.cabecera-comprador-sesion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+#comprador-sesion-nombre { white-space: nowrap; }
+
+@media (max-width: 860px) {
+    .cabecera-comprador { flex-direction: column; }
+}
+
+/* ============================================================
+   Botón flotante "Agregar chaza" y su modal (global, toda pantalla)
+   ============================================================ */
+.fab-agregar-chaza {
+    position: fixed;
+    right: 20px;
+    bottom: 46px;              /* por encima de la barra de estado */
+    z-index: 900;
+    font: inherit;
+    font-weight: 600;
+    padding: 10px 18px;
+    color: #fff;
+    background: var(--acento);
+    border: 1px solid var(--acento);
+    border-radius: 24px;
+    cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, .25);
+}
+.fab-agregar-chaza:hover { background: var(--acento-hover); border-color: var(--acento-hover); }
+.fab-agregar-chaza:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
+
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(0, 0, 0, .45);
+}
+.modal-overlay[hidden] { display: none; }
+
+.modal-ventana {
+    width: min(460px, 100%);
+    max-height: 88vh;
+    overflow: auto;
+}
+.modal-cabecera {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+.modal-cerrar {
+    font: inherit;
+    font-size: 20px;
+    line-height: 1;
+    padding: 0 6px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    color: var(--texto-sec);
+}
+.modal-cerrar:hover { color: var(--acento); }
+
+@media (max-width: 860px) {
+    .fab-agregar-chaza { right: 12px; bottom: 50px; padding: 9px 14px; }
+}
+
+/* Enlace tipo texto dentro de los formularios de acceso (p. ej. "¿Olvidaste tu contraseña?") */
+.auth-enlace-linea { margin: 12px 0 0; text-align: center; }
+.enlace-boton {
+    font: inherit;
+    color: var(--foco);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+}
+.enlace-boton:hover { color: var(--acento); }

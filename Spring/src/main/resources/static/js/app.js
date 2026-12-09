@@ -751,12 +751,258 @@
         modo = nuevo; cancelarRefresco();
         $('pantalla-inicio').hidden = true; $('selector-modo').hidden = false;
         document.querySelectorAll('#selector-modo .modo').forEach((b) => b.classList.toggle('activo', b.dataset.modo === nuevo));
-        $('pantalla-comprador').hidden = nuevo !== 'comprador'; $('pantalla-vendedor').hidden = nuevo !== 'vendedor';
-        try { if (nuevo === 'comprador') await entrarComprador(); else await entrarVendedor(); }
+        // El comprador ve primero la pantalla de acceso; el catálogo aparece tras "Entrar".
+        $('pantalla-comprador-auth').hidden = nuevo !== 'comprador';
+        $('pantalla-comprador').hidden = true;
+        $('pantalla-vendedor').hidden = nuevo !== 'vendedor';
+        try {
+            if (nuevo === 'comprador') { prepararAccesoComprador(); marcarEstado('Inicia sesión para ver los menús'); }
+            else await entrarVendedor();
+        }
         catch (e) { if (modo === nuevo) marcarEstado('No se pudo cargar: ' + e.message, true); }
     }
 
+    // ==================== ACCESO DEL COMPRADOR ====================
+    const accesoComprador = { correoVerificado: null };
+    const DOMINIO_UNAL = /@unal\.edu\.co$/i;
+    const esCorreoUnal = (correo) => DOMINIO_UNAL.test((correo || '').trim());
+
+    async function prepararAccesoComprador() {
+        mostrarPestanaAuth('login');
+        $('contacto-chaza').hidden = true;
+        $('pantalla-comprador-auth').hidden = false;
+        $('pantalla-comprador').hidden = true;
+        // Si ya había una sesión de comprador abierta, se entra directo al catálogo.
+        try {
+            const sesion = await api('/api/comprador/sesion');
+            if (modo === 'comprador' && sesion && sesion.autenticado) await entrarAlCatalogoComprador();
+        } catch (e) { /* sin sesión: se queda en la pantalla de acceso */ }
+    }
+
+    function mostrarPestanaAuth(cual) {
+        const esLogin = cual === 'login';
+        $('tab-login').classList.toggle('activa', esLogin);
+        $('tab-registro').classList.toggle('activa', !esLogin);
+        $('form-comprador-login').hidden = !esLogin;
+        $('bloque-recuperacion').hidden = true;   // al cambiar de pestaña se sale de recuperación
+        $('bloque-registro').hidden = esLogin;
+        if (!esLogin) mostrarPasoRegistro('correo');
+        ocultarMensaje($('mensaje-login-comprador'));
+        ocultarMensaje($('mensaje-registro'));
+    }
+
+    function mostrarPasoRegistro(paso) {
+        $('form-reg-correo').hidden = paso !== 'correo';
+        $('form-reg-pin').hidden = paso !== 'pin';
+        $('form-reg-perfil').hidden = paso !== 'perfil';
+    }
+
+    async function loginComprador(evento) {
+        evento.preventDefault();
+        ocultarMensaje($('mensaje-login-comprador'));
+        if (!esCorreoUnal($('comprador-login-correo').value)) {
+            return mostrarMensaje($('mensaje-login-comprador'), 'error',
+                'Usa tu correo institucional @unal.edu.co.');
+        }
+        try {
+            await api('/api/comprador/login', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    correo: $('comprador-login-correo').value.trim(),
+                    password: $('comprador-login-password').value
+                })
+            });
+            $('comprador-login-password').value = '';
+            await entrarAlCatalogoComprador();
+        } catch (e) { mostrarMensaje($('mensaje-login-comprador'), 'error', e.message); }
+    }
+
+    async function solicitarCodigoRegistro(evento) {
+        if (evento) evento.preventDefault();
+        ocultarMensaje($('mensaje-registro'));
+        const correo = $('comprador-reg-correo').value.trim();
+        if (!esCorreoUnal(correo)) {
+            return mostrarMensaje($('mensaje-registro'), 'error',
+                'Usa tu correo institucional @unal.edu.co.');
+        }
+        const boton = $('btn-enviar-codigo');
+        boton.disabled = true;
+        try {
+            await api('/api/comprador/verificacion/solicitar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ correo })
+            });
+            accesoComprador.correoVerificado = null;
+            $('reg-correo-eco').textContent = correo;
+            mostrarPasoRegistro('pin');
+            $('comprador-reg-pin').value = '';
+            $('comprador-reg-pin').focus();
+            mostrarMensaje($('mensaje-registro'), 'exito', 'Te enviamos un código a tu correo.');
+        } catch (e) { mostrarMensaje($('mensaje-registro'), 'error', e.message); }
+        finally { boton.disabled = false; }
+    }
+
+    async function verificarCodigoRegistro(evento) {
+        evento.preventDefault();
+        ocultarMensaje($('mensaje-registro'));
+        const correo = $('comprador-reg-correo').value.trim();
+        try {
+            await api('/api/comprador/verificacion/confirmar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ correo, pin: $('comprador-reg-pin').value.trim() })
+            });
+            accesoComprador.correoVerificado = correo;
+            mostrarPasoRegistro('perfil');
+            $('comprador-reg-nombre').focus();
+            mostrarMensaje($('mensaje-registro'), 'exito', 'Correo verificado. Completa tu perfil.');
+        } catch (e) { mostrarMensaje($('mensaje-registro'), 'error', e.message); }
+    }
+
+    async function crearCuentaComprador(evento) {
+        evento.preventDefault();
+        ocultarMensaje($('mensaje-registro'));
+        try {
+            await api('/api/comprador/registro', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    correo: ($('comprador-reg-correo').value || accesoComprador.correoVerificado || '').trim(),
+                    password: $('comprador-reg-password').value,
+                    nombre: $('comprador-reg-nombre').value.trim(),
+                    telefono: $('comprador-reg-telefono').value.trim(),
+                    carrera: $('comprador-reg-carrera').value.trim()
+                })
+            });
+            $('comprador-reg-password').value = '';
+            await entrarAlCatalogoComprador();
+        } catch (e) { mostrarMensaje($('mensaje-registro'), 'error', e.message); }
+    }
+
+    async function entrarAlCatalogoComprador() {
+        if (modo !== 'comprador') return;
+        $('pantalla-comprador-auth').hidden = true;
+        $('pantalla-comprador').hidden = false;
+        try {
+            const sesion = await api('/api/comprador/sesion');
+            $('comprador-sesion-nombre').textContent = (sesion && sesion.autenticado)
+                ? ('Hola, ' + (sesion.nombreCompleto || sesion.email)) : '';
+        } catch (e) { /* si falla la consulta de sesión, se continúa igual */ }
+        try { await entrarComprador(); }
+        catch (e) { if (modo === 'comprador') marcarEstado('No se pudo cargar: ' + e.message, true); }
+    }
+
+    // ---------- Recuperación de contraseña ----------
+    function mostrarVistaAcceso(cual) {
+        // cual: 'login' | 'recuperacion'
+        $('form-comprador-login').hidden = cual !== 'login';
+        $('bloque-recuperacion').hidden = cual !== 'recuperacion';
+        ocultarMensaje($('mensaje-login-comprador'));
+        ocultarMensaje($('mensaje-recuperacion'));
+        if (cual === 'recuperacion') mostrarPasoRecuperacion('correo');
+    }
+
+    function mostrarPasoRecuperacion(paso) {
+        $('form-rec-correo').hidden = paso !== 'correo';
+        $('form-rec-pin').hidden = paso !== 'pin';
+        $('form-rec-password').hidden = paso !== 'password';
+    }
+
+    async function solicitarCodigoRecuperacion(evento) {
+        if (evento) evento.preventDefault();
+        ocultarMensaje($('mensaje-recuperacion'));
+        const correo = $('comprador-rec-correo').value.trim();
+        if (!esCorreoUnal(correo)) {
+            return mostrarMensaje($('mensaje-recuperacion'), 'error',
+                'Usa tu correo institucional @unal.edu.co.');
+        }
+        const boton = $('btn-rec-enviar-codigo');
+        boton.disabled = true;
+        try {
+            await api('/api/comprador/recuperacion/solicitar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ correo })
+            });
+            $('rec-correo-eco').textContent = correo;
+            mostrarPasoRecuperacion('pin');
+            $('comprador-rec-pin').value = '';
+            $('comprador-rec-pin').focus();
+            mostrarMensaje($('mensaje-recuperacion'), 'exito', 'Te enviamos un código a tu correo.');
+        } catch (e) { mostrarMensaje($('mensaje-recuperacion'), 'error', e.message); }
+        finally { boton.disabled = false; }
+    }
+
+    async function verificarCodigoRecuperacion(evento) {
+        evento.preventDefault();
+        ocultarMensaje($('mensaje-recuperacion'));
+        const correo = $('comprador-rec-correo').value.trim();
+        try {
+            await api('/api/comprador/recuperacion/confirmar', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ correo, pin: $('comprador-rec-pin').value.trim() })
+            });
+            mostrarPasoRecuperacion('password');
+            $('comprador-rec-password').value = '';
+            $('comprador-rec-password').focus();
+            mostrarMensaje($('mensaje-recuperacion'), 'exito', 'Código verificado. Crea tu nueva contraseña.');
+        } catch (e) { mostrarMensaje($('mensaje-recuperacion'), 'error', e.message); }
+    }
+
+    async function restablecerPasswordComprador(evento) {
+        evento.preventDefault();
+        ocultarMensaje($('mensaje-recuperacion'));
+        try {
+            await api('/api/comprador/recuperacion/restablecer', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    correo: $('comprador-rec-correo').value.trim(),
+                    password: $('comprador-rec-password').value
+                })
+            });
+            $('comprador-rec-password').value = '';
+            mostrarVistaAcceso('login');
+            mostrarMensaje($('mensaje-login-comprador'), 'exito',
+                'Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
+        } catch (e) { mostrarMensaje($('mensaje-recuperacion'), 'error', e.message); }
+    }
+
+    async function cerrarSesionComprador() {
+        try { await api('/api/comprador/logout', { method: 'POST' }); }
+        catch (e) { /* aunque falle el logout en el servidor, se vuelve a la pantalla de acceso */ }
+        cancelarRefresco();
+        comprador.carrito = [];
+        comprador.chazaSeleccionadaId = null;
+        $('comprador-sesion-nombre').textContent = '';
+        $('pantalla-comprador').hidden = true;
+        prepararAccesoComprador();
+        marcarEstado('Sesión cerrada');
+    }
+
     document.querySelectorAll('[data-modo]').forEach((el) => el.addEventListener('click', () => cambiarModo(el.dataset.modo)));
+    // Acceso del comprador: pestañas, login, registro por pasos y panel de contacto de chaza.
+    document.querySelectorAll('[data-auth-tab]').forEach((b) =>
+        b.addEventListener('click', () => mostrarPestanaAuth(b.dataset.authTab)));
+    $('form-comprador-login').addEventListener('submit', loginComprador);
+    $('form-reg-correo').addEventListener('submit', solicitarCodigoRegistro);
+    $('form-reg-pin').addEventListener('submit', verificarCodigoRegistro);
+    $('form-reg-perfil').addEventListener('submit', crearCuentaComprador);
+    $('btn-reenviar-codigo').addEventListener('click', () => solicitarCodigoRegistro());
+    $('btn-cambiar-correo').addEventListener('click', () => mostrarPasoRegistro('correo'));
+    // Recuperación de contraseña
+    $('ir-recuperacion').addEventListener('click', () => mostrarVistaAcceso('recuperacion'));
+    $('rec-volver-login').addEventListener('click', () => mostrarVistaAcceso('login'));
+    $('form-rec-correo').addEventListener('submit', solicitarCodigoRecuperacion);
+    $('form-rec-pin').addEventListener('submit', verificarCodigoRecuperacion);
+    $('form-rec-password').addEventListener('submit', restablecerPasswordComprador);
+    $('btn-rec-reenviar').addEventListener('click', () => solicitarCodigoRecuperacion());
+    $('ver-contacto-chaza').addEventListener('click', () => { $('contacto-chaza').hidden = false; });
+    $('ocultar-contacto-chaza').addEventListener('click', () => { $('contacto-chaza').hidden = true; });
+    $('cerrar-sesion-comprador').addEventListener('click', cerrarSesionComprador);
+    // Modal "Agregar chaza": accesible desde cualquier pantalla mediante el botón flotante.
+    const abrirModalChaza = () => { $('modal-agregar-chaza').hidden = false; };
+    const cerrarModalChaza = () => { $('modal-agregar-chaza').hidden = true; };
+    $('fab-agregar-chaza').addEventListener('click', abrirModalChaza);
+    $('cerrar-modal-chaza').addEventListener('click', cerrarModalChaza);
+    $('modal-agregar-chaza').addEventListener('click', (e) => { if (e.target.id === 'modal-agregar-chaza') cerrarModalChaza(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModalChaza(); });
     $('confirmar-compra').addEventListener('click', confirmarCompra);
     $('volver-catalogo').addEventListener('click', () => {
     comprador.chazaSeleccionadaId = null;

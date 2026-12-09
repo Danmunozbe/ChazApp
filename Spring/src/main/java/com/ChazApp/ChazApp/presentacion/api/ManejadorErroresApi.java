@@ -6,6 +6,9 @@ import com.ChazApp.ChazApp.negocio.excepcion.PedidoInvalidoException;
 import com.ChazApp.ChazApp.negocio.excepcion.ProductosAgotadosException;
 import com.ChazApp.ChazApp.negocio.excepcion.ProductosAgotadosException.ProductoAgotado;
 import com.ChazApp.ChazApp.negocio.excepcion.RecursoNoEncontradoException;
+import com.ChazApp.ChazApp.negocio.excepcion.RegistroInvalidoException;
+import com.ChazApp.ChazApp.negocio.excepcion.VerificacionInvalidaException;
+import com.ChazApp.ChazApp.negocio.servicio.EmailService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -54,6 +57,16 @@ public class ManejadorErroresApi {
     @ExceptionHandler(PedidoInvalidoException.class)
     public ResponseEntity<RespuestaError> invalido(PedidoInvalidoException ex) {
         return ResponseEntity.badRequest().body(RespuestaError.de(ex.getMessage()));
+    }
+
+    @ExceptionHandler({VerificacionInvalidaException.class, RegistroInvalidoException.class})
+    public ResponseEntity<RespuestaError> registroComprador(RuntimeException ex) {
+        return ResponseEntity.badRequest().body(RespuestaError.de(ex.getMessage()));
+    }
+
+    @ExceptionHandler(EmailService.EnvioCorreoException.class)
+    public ResponseEntity<RespuestaError> envioCorreo(EmailService.EnvioCorreoException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(RespuestaError.de(ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
