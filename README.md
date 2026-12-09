@@ -262,9 +262,9 @@ La configuración está en `Spring/src/main/resources/application.properties`.
 
 | Chaza | Usuario | Contraseña (variable de entorno) |
 |---|---|---|
-| Burritos | `Chaza_burritos` | `CHAZAPP_PASSWORD_BURRITOS` |
-| Bowls | `Chaza_bowls` | `CHAZAPP_PASSWORD_BOWLS` |
-| Salchipapas | `Chaza_salchipapa` | `CHAZAPP_PASSWORD_SALCHIPAPAS` |
+| Burritos | `Chaza_burritos` | `CHAZAPP_PASSWORD_BURRITOS` | 'UNAL6767'
+| Bowls | `Chaza_bowls` | `CHAZAPP_PASSWORD_BOWLS` | 'UNAL6769'
+| Salchipapas | `Chaza_salchipapa` | `CHAZAPP_PASSWORD_SALCHIPAPAS` | 'UNAL0911 '
 
 Las contraseñas por defecto están definidas en `application.properties` y solo deben usarse para desarrollo. Para cambiarlas, define las variables de entorno antes de iniciar la aplicación:
 
